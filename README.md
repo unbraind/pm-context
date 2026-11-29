@@ -215,7 +215,7 @@ pm context-pack --changed --format agent
 # For receipt-based usage measurement, request a regular item pack:
 pm context-pack --ids pm-1234,pm-5678 --section focus
 # Copy the actual receipt/fact identifiers from the returned bundle:
-pm context-usage --receipt RECEIPT_ID --cite FACT_ID --json
+pm context-usage --receipt RECEIPT_ID --cite FIRST_FACT_ID --cite SECOND_FACT_ID --json
 pm context-usage --receipt RECEIPT_ID --cite SECTION_ID --json
 # A hook can report later successful mutations or edits:
 pm context-usage --receipt RECEIPT_ID --touch pm-1234 --edited-file src/example.ts
@@ -224,7 +224,10 @@ pm context-usage --by agent-a --limit 50
 ```
 
 `--cite`, `--touch`, and `--edited-file` accept repeated flags or comma-separated
-values and require `--receipt`. An unknown citation, unserved item/file, invalid
+values and require `--receipt`. For example, `--cite A,B --cite A` counts A
+and B once each. With the SDK, use
+`client.run("context-usage", { options: { receipt: receiptId, cite: ["A,B", "A"] } })`
+for the same result. An unknown citation, unserved item/file, invalid
 path, expired receipt, or mismatched session rejects the entire submission.
 Repeated submissions are idempotent. Reports for the same fact can retain all
 three evidence categories without counting the fact as used more than once.

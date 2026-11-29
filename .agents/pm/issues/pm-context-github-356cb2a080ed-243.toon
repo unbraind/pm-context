@@ -6,8 +6,19 @@ status: open
 priority: 2
 tags[2]: "gh:unbraind/pm-context#243","github_author:unbraind"
 created_at: "2026-11-19T17:29:35Z"
-updated_at: "2026-11-20T08:39:35.734Z"
+updated_at: "2026-11-29T09:27:47.610Z"
 author: pm-github
+comments[4]{created_at,author,text}:
+  "2026-11-29T09:17:50.564Z",codex-agent,"Main contains the repeatable flag declarations from #252. Reproduce the released behavior in a disposable non-Git tracker, then verify mixed flags, SDK arrays, deduplication and atomic refusal with the current package."
+  "2026-11-29T09:20:15.593Z",codex-agent,"Published pm-context and pm-cli 2026.11.19, disposable non-Git tracker, fresh receipts: repeated A/B exited 0 with 1 used/1 cited, CSV A,B exited 0 with 2/2, unknown then B exited 0 with 1/1, unknown,B exited 2. The unchanged installed-CLI regression on main passed 1/1. #252 supplied the production fix; remaining work is acceptance coverage and SDK usage documentation."
+  "2026-11-29T09:24:31.364Z",codex-agent,"Behavioral revert proof in a disposable copy, rebuilt before every run. Reverting only cite to scalar failed 2/2 targeted tests: native counted 1 instead of 2 and PmClient.run returned extension_flag_value_invalid. Reverting touch alone reported 4 rather than 6 touch facts; reverting edited-file alone reported 2 rather than 4 edit facts (1/1 failed for each). Writing a partial touch before throwing the original unknown-citation refusal kept exit 2 but failed the byte snapshot (1/1 failed). Independent npm/Node and Bun consumers of one packed artifact each matched 2 used/2 cited for repeated and CSV input, refused both unknown forms, and returned 2 cited, 6 touched, 4 edited on mixed SDK input."
+  "2026-11-29T09:27:39.470Z",codex-agent,"Local gates: linked test command passed 80/80 across eight files with the PR quick depth, zero skipped or cancelled, after all behavioral reversions. Source and test TypeScript checks passed. Docstring gate passed 71 declarations in 21 files; the package defines no lint script. Identity and privacy checks are in the linked suite. Strict tracker health passed with clean runner settings. Inspection of pack and handoff selectors, literal file paths, usage input normalization and both host renderers found no additional production change or cross-component defect. PR CI owns coverage and release gates."
+files[1]{path,scope,note}:
+  test/context-receipts.test.ts,project,SDK and installed CLI receipt regressions
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/context-receipts.test.ts test/context-usage.test.ts test/renderer-ownership.test.ts test/identity-audit.test.ts test/ci-tiers.test.ts test/shared-evidence.test.ts test/task-phase.test.ts test/answer-reduction-model.test.ts,project,codex-agent,"2026-11-29T09:23:12.989Z",local_mutation,fix/context-usage-keeps-repeated-cite
+docs[1]{path,scope,note}:
+  README.md,project,Repeated and CSV receipt usage for CLI and SDK
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-11-19T17:29:35Z"
