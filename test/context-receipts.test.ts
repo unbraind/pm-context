@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, mkdirSync, rmSync, syml
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
-import { init } from "@unbrained/pm-cli/sdk";
+import { init, PmClient } from "@unbrained/pm-cli/sdk";
 import { create, files, update } from "@unbrained/pm-cli/sdk/core";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import extension from "../index.ts";
@@ -138,25 +138,66 @@ test("repeatable focus selectors keep every host-delivered id and section", asyn
   assert.match(handoff, /^## Blockers \[s-[\da-f]+\]$/m);
 });
 
-test("installed CLI repeated cite keeps every id and refuses an unknown id in any position", async (t) => {
+/** Install the shipped extension in a disposable tracker and expose its native CLI. */
+function installBuiltExtension(cwd: string, pmRoot: string) {
   const packageRoot = resolve(import.meta.dirname, "..");
+  const installedRoot = join(pmRoot, "extensions", "pm-context");
+  mkdirSync(installedRoot, { recursive: true });
+  cpSync(join(packageRoot, "manifest.json"), join(installedRoot, "manifest.json"));
+  cpSync(join(packageRoot, "dist"), join(installedRoot, "dist"), { recursive: true });
+  symlinkSync(join(packageRoot, "node_modules"), join(installedRoot, "node_modules"), "dir");
+  const cli = join(packageRoot, "node_modules", "@unbrained", "pm-cli", "dist", "cli.js");
+  return (args: string[]) => spawnSync(process.execPath, [cli, ...args], {
+    cwd, encoding: "utf8", env: { ...process.env, PM_PATH: pmRoot, PM_AUTHOR: "integration-test" },
+  });
+}
+
+test("SDK receipt usage counts the same distinct facts for repeated, CSV and mixed citations", async (t) => {
+  const f = await fixture(t, true);
+  installBuiltExtension(f.root, f.pmRoot);
+  const client = new PmClient(f.client);
+  const pack = { id: [f.first, f.second], section: "focus" };
+  for (const form of ["repeated", "csv", "mixed"] as const) {
+    const receipt = receiptFrom(await f.run("context-pack", pack), f.pmRoot);
+    const ids = receipt.facts.map((fact) => fact.id);
+    assert.equal(new Set(ids).size, 2);
+    const [a, b] = ids;
+    const forms = { repeated: [a, b, a], csv: `${a},${b},${a}`, mixed: [`${a},${a}`, b] };
+    const reply = await client.run("context-usage", {
+      options: { receipt: receipt.receipt_id, cite: forms[form], format: "json" },
+    }) as { output: string };
+    const report = bundlesFrom(reply.output);
+    assert.equal(report.totals.used_facts, 2, form);
+    assert.equal(report.totals.cited_facts, 2, form);
+  }
+});
+
+test("installed CLI reports both repeated touches and edited files in the default renderer", async (t) => {
+  const f = await fixture(t, true);
+  await files(f.second, { add: ["src/second.ts"], author: "agent-a" }, f.client);
+  const run = installBuiltExtension(f.root, f.pmRoot);
+  const receipt = receiptFrom(await f.run("context-pack", { id: [f.first, f.second], format: "json" }), f.pmRoot);
+  const proxies = run(["context-usage", "--receipt", receipt.receipt_id,
+    "--touch", f.first, "--touch", f.second,
+    "--edited-file", "src/used.ts", "--edited-file", "src/second.ts"]);
+  assert.equal(proxies.status, 0, proxies.stderr);
+  const touched = receipt.facts.filter((fact) => fact.item_ids.length > 0).length;
+  const edited = receipt.facts.filter((fact) => fact.files.length > 0).length;
+  assert.ok(receipt.facts.some((fact) => fact.files.includes("src/used.ts") && !fact.files.includes("src/second.ts")));
+  assert.ok(receipt.facts.some((fact) => fact.files.includes("src/second.ts") && !fact.files.includes("src/used.ts")));
+  assert.ok(proxies.stdout.includes(`citations: 0; item-touch proxies: ${touched}; file-edit proxies: ${edited}`), proxies.stdout);
+});
+
+test("installed CLI repeated cite keeps every id and refuses an unknown id in any position", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "context-cite-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const initialized = await init("cite", { defaults: true, author: "integration-test", agentGuidance: "skip" }, {
     cwd: root, pmRoot: join(root, ".agents", "pm"),
   });
-  const installedRoot = join(initialized.path, "extensions", "pm-context");
-  mkdirSync(installedRoot, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installedRoot, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installedRoot, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installedRoot, "node_modules"), "dir");
+  const run = installBuiltExtension(root, initialized.path);
   const client = { cwd: root, pmRoot: initialized.path };
   const first = await create({ title: "Cited A", body: "alpha fact", author: "integration-test" }, client);
   const second = await create({ title: "Cited B", body: "beta fact", author: "integration-test" }, client);
-  const cli = join(packageRoot, "node_modules", "@unbrained", "pm-cli", "dist", "cli.js");
-  const run = (args: string[]) => spawnSync(process.execPath, [cli, ...args], {
-    cwd: root, encoding: "utf8", env: { ...process.env, PM_PATH: initialized.path, PM_AUTHOR: "integration-test" },
-  });
   const ids = `${first.item.id},${second.item.id}`;
   const packed = run(["context-pack", "--ids", ids, "--format", "json", "--session", "cli"]);
   assert.equal(packed.status, 0, packed.stderr);
@@ -172,11 +213,23 @@ test("installed CLI repeated cite keeps every id and refuses an unknown id in an
   const freshReceipt = (JSON.parse(fresh.stdout) as { context_receipt: ContextReceipt }).context_receipt;
   const known = freshReceipt.facts[0];
   assert.ok(known);
-  for (const [left, right] of [["f-unknown", known.id], [known.id, "f-unknown"]] as const) {
-    const refused = run(["context-usage", "--receipt", freshReceipt.receipt_id, "--session", "cli-refuse", "--cite", left, "--cite", right, "--format", "json"]);
+  /** Capture both receipts and all fixture item/history bytes, including their filenames. */
+  const snapshot = () => ["tasks", "history", RECEIPTS_RELATIVE_PATH].flatMap((dir) =>
+    readdirSync(join(initialized.path, dir)).sort().map((name) => [
+      dir, name, readFileSync(join(initialized.path, dir, name), "utf8"),
+    ]));
+  const before = snapshot();
+  for (const values of [["f-unknown", known.id], [known.id, "f-unknown"], [known.id, "f-unknown", known.id]]) {
+    const refused = run(["context-usage", "--receipt", freshReceipt.receipt_id, "--session", "cli-refuse",
+      "--touch", first.item.id, ...values.flatMap((id) => ["--cite", id]), "--format", "json"]);
     assert.equal(refused.status, 2);
     assert.match(refused.stderr + refused.stdout, /Citation was not served in this receipt/);
+    assert.deepEqual(snapshot(), before);
   }
+  const missing = run(["context-usage", "--receipt", freshReceipt.receipt_id, "--cite", known.id, "--cite"]);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr + missing.stdout, /argument missing|requires a value|expected.*(?:argument|value)/i);
+  assert.deepEqual(snapshot(), before);
   const after = run(["context-usage", "--receipt", freshReceipt.receipt_id, "--session", "cli-refuse", "--format", "json"]);
   assert.equal(after.status, 0, after.stderr);
   assert.equal((JSON.parse(after.stdout) as { bundles: ReceiptReport }).bundles.totals.used_facts, 0);
