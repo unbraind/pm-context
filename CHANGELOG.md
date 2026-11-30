@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- context-usage silently drops earlier repeated --cite values ([pm-context-github-356cb2a080ed-243](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-github-356cb2a080ed-243.toon))
+
 ### Dependencies
 
 - Bump the codeql-action group with 2 updates ([#261](https://github.com/unbraind/pm-context/pull/261))
