@@ -8,7 +8,7 @@
 
 ### Dependencies
 
-- Bump @types/node
+- Bump @types/node from 26.6.6 to 26.6.11 in the dependencies group ([#267](https://github.com/unbraind/pm-context/pull/267))
 - Bump the codeql-action group with 2 updates ([#261](https://github.com/unbraind/pm-context/pull/261))
 
 ## 2026.11.27 - 2026-11-27
