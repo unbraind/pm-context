@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026.12.4 - 2026-12-04
 
 ### Dependencies
 
-- Bump the pm-toolchain group with 3 updates
+- Bump the pm-toolchain group with 3 updates ([#270](https://github.com/unbraind/pm-context/pull/270))
 
 ## 2026.11.30 - 2026-12-01
 
