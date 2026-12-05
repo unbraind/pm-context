@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Dependencies
+
+- Bump the pm-toolchain group with 2 updates ([#273](https://github.com/unbraind/pm-context/pull/273))
+- Bump cross-spawn from 7.0.6 to 7.1.2 ([#272](https://github.com/unbraind/pm-context/pull/272))
+
 ## 2026.12.4 - 2026-12-04
 
 ### Dependencies
