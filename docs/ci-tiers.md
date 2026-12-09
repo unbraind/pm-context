@@ -12,7 +12,7 @@ CodeQL is not a required check. No additional platform jobs existed.
 | Changelog consistency | — | yes | yes | yes |
 | Build and complete test suite | quick | quick via coverage | — | full npm + Bun |
 | Committed dist matches fresh build, including untracked output | — | yes | — | yes |
-| Typecheck and docstring gate | — | npm gate | — | npm + Bun gates |
+| Typecheck, canonical ESLint and duplication, and docstring gate | — | npm gate | — | npm + Bun gates |
 | Coverage with unchanged native and c8 thresholds/source scope | — | quick npm gate | — | full npm + Bun gates |
 | Release workflow contract | — | yes + npm gate | — | yes + npm + Bun gates |
 | Production audit / package dry-run | — | npm gate | — | standalone + npm + Bun gates |
@@ -21,10 +21,10 @@ CodeQL is not a required check. No additional platform jobs existed.
 | bunx TypeScript smoke | — | yes | — | — (additional PR smoke) |
 | CodeQL | separate workflow on matching paths | separate workflow on matching paths | path-filtered | separate main scan / weekly scan |
 
-There is no standalone lint script; typecheck and docstring checks are the existing
-static gates. All old CI checks remain in at least one tier. Repeated standalone
-checks inside the old deep matrix are retained; PR Node 26 runs the npm release
-gate once, and Node 22 runs `npm test` without coverage, changelog or packing.
+Run the canonical gates separately with `npm run lint` and
+`npm run duplication`. Both run from `release:check` after typecheck, with
+lint before duplication. PR Node 26 runs the npm release gate, and deep jobs
+run it with npm or Bun. Node 22 PR CI runs `npm test` without coverage, changelog or packing.
 
 The docs/tracker path runs only dependency installation, strict health and
 changelog verification. Change detection compares PR base/head with NUL delimiters

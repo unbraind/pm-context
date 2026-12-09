@@ -6,14 +6,16 @@ status: open
 priority: 2
 tags[1]: "gh:unbraind/pm-context#279"
 created_at: "2026-12-09T03:40:17.603Z"
-updated_at: "2026-12-09T04:35:09.409Z"
+updated_at: "2026-12-09T04:42:12.060Z"
 author: codex-agent
-comments[5]{created_at,author,text}:
+comments[7]{created_at,author,text}:
   "2026-12-09T03:40:45.437Z",codex-agent,"Issue reviewed. The existing pm-ops pin exports both gates. Add thin launchers and their required peer tooling, preserve zero duplication at 50 tokens, and run both through the existing npm and Bun release steps."
   "2026-12-09T03:53:36.474Z",codex-agent,"Baseline with the canonical tools: 23 ESLint errors and 246 clone pairs (1520/18764 lines, 8.1006 percent). Shared production validators and context command assembly retain existing contracts; the largest clone groups were repeated SDK, harness and coverage fixtures."
   "2026-12-09T03:56:46.086Z",codex-agent,"Both canonical gates are clean with no suppressions. The focused run passed 112 tests, and the linked quality-gate test passed 2 tests through pm. In an isolated copy, removing only the lint and duplication steps from release:check failed the ordering test; restoring them passed both tests. The original two Markdown renderer bodies also reproduced duplication. The real SDK harness reported identical registered metadata for all 13 commands versus main."
   "2026-12-09T04:10:53.017Z",codex-agent,"Full-depth npm test passed 474 of 474 with zero failures or skips. Typecheck and docstring gates passed. Both canonical gates passed on Node 22.18, 24 and 26 with zero findings across 90 authored sources in the duplication scan. Strict tracker health passed under isolated CI-like home configuration. Full-depth coverage and release validation are next."
   "2026-12-09T04:35:06.732Z",codex-agent,"Full-depth npm release:check and Node 26 Bun release:check at PR depth both passed 474 coverage tests without skips. The native gate covered 20 files at 100 percent lines, branches and functions; c8 reported 100 percent statements, functions and lines and 99.96 percent branches. Existing thresholds were not changed. The new launchers and their release ordering are verified; all source, script and test clone pairs were removed without suppressions."
+  "2026-12-09T04:41:10.143Z",codex-agent,Both required CI jobs and CodeQL passed on the first pushed head. Greptile review thread 4851686134 correctly identified stale CI guide text about the standalone lint gate. Correct the guide to document lint and duplication in the existing release runners.
+  "2026-12-09T04:42:10.204Z",codex-agent,"Updated docs/ci-tiers.md to describe npm run lint and npm run duplication and show their release-gate routing. CI tier contract tests passed 4 of 4 directly and through pm. The prior guide failed the documentation check; the updated guide matches the package release ordering. Lint, duplication and typecheck passed again."
 files[10]{path,scope}:
   index.ts,project
   package.json,project
@@ -25,7 +27,7 @@ files[10]{path,scope}:
   test/quality-gates.test.ts,project
   test/support/protocol.ts,project
   test/support/snapshot.ts,project
-tests[7]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+tests[8]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   npm run lint,project,codex-agent,"2026-12-09T03:53:50.569Z",local_mutation,quality/lint-duplication-gates-279
   npm run duplication,project,codex-agent,"2026-12-09T03:53:50.569Z",local_mutation,quality/lint-duplication-gates-279
   npm run typecheck,project,codex-agent,"2026-12-09T03:53:50.569Z",local_mutation,quality/lint-duplication-gates-279
@@ -33,8 +35,10 @@ tests[7]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   npm test,project,codex-agent,"2026-12-09T03:53:50.569Z",local_mutation,quality/lint-duplication-gates-279
   npm run coverage,project,codex-agent,"2026-12-09T03:53:50.569Z",local_mutation,quality/lint-duplication-gates-279
   "npm run changelog:check",project,codex-agent,"2026-12-09T03:53:50.569Z",local_mutation,quality/lint-duplication-gates-279
-docs[1]{path,scope}:
+  node --test --test-concurrency=2 test/ci-tiers.test.ts,project,codex-agent,"2026-12-09T04:41:50.328Z",local_mutation,quality/lint-duplication-gates-279
+docs[2]{path,scope}:
   CHANGELOG.md,project
+  docs/ci-tiers.md,project
 github_number: 279
 github_url: "https://github.com/unbraind/pm-context/issues/279"
 body: ""
