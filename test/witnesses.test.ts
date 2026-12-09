@@ -1,15 +1,16 @@
+import { assertCliRefusal, protocolRefusal as code, installBuiltExtension, protocolHarness, noGitCommand } from "./support/protocol.ts";
+import { fingerprint as fingerprintTree } from "./support/snapshot.ts";
 import { testTimeout } from "./support/depth.ts";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
-import { init, isPmCliExpectedError } from "@unbrained/pm-cli/sdk";
+import { init } from "@unbrained/pm-cli/sdk";
 import { create } from "@unbrained/pm-cli/sdk/core";
-import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
+import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { checkContextWitnesses, encodeWitnessReport, parseWitnessPacket, readWitnessPacket } from "../index.ts";
 import builtExtension from "../dist/index.js";
 import type { ContextClaim, WitnessPacket } from "../index.ts";
@@ -17,17 +18,6 @@ import type { ContextClaim, WitnessPacket } from "../index.ts";
 /** Explicitly scoped assertions, with no lexical inference from their citation. */
 function claim(id: string, patch: Partial<ContextClaim> = {}): ContextClaim {
   return { id, kind: "state", subject: "service", field: "status", scope: "production-now", value: "open", citation: { item: "fixture-item", field: "/metadata/status" }, ...patch };
-}
-/** Expected refusal shape shared with the host's structured error renderer. */
-function code(expected: string) { return (error: unknown) => isPmCliExpectedError(error) && error.code === expected && error.exitCode === 2 && "remedy" in error && typeof error.remedy === "string" && error.remedy.length > 0; }
-/** Hash all tracker files, including runtime metadata, to detect read-side effects. */
-function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
-    hash.update(entry.name);
-    hash.update(entry.isSymbolicLink() ? "symbolic-link" : entry.isDirectory() ? fingerprint(join(root, entry.name)) : readFileSync(join(root, entry.name)));
-  }
-  return hash.digest("hex");
 }
 
 for (const kind of ["state", "policy", "supersession"] as const) {
@@ -168,19 +158,9 @@ test("installed CLI and SDK work without Git and leave a real tracker byte-ident
   assert.throws(() => readWitnessPacket(invalidPath), code("INPUT_UNAVAILABLE"));
   writeFileSync(invalidPath, "{}");
   assert.throws(() => readWitnessPacket(invalidPath), code("INVALID_PACKET"));
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const installed = join(pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
-  const noGit = join(root, "no-git"); mkdirSync(noGit);
-  /** Invoke the real installed command through the host parser with Git unavailable. */
-  function run(args: string[]) {
-    return spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-witnesses", ...args], {
-      cwd: root, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), PM_PATH: pmRoot, PM_AUTHOR: "fixture-agent", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() },
-    });
-  }
-  const before = fingerprint(pmRoot);
+  installBuiltExtension(pmRoot);
+  const run = noGitCommand(root, pmRoot, "fixture-agent", "context-witnesses");
+  const before = fingerprintTree(pmRoot, () => "symbolic-link");
   const base = ["--packet", packetPath];
   const json = run([...base, "--json"]);
   assert.equal(json.status, 0, json.stderr);
@@ -193,18 +173,11 @@ test("installed CLI and SDK work without Git and leave a real tracker byte-ident
   assert.equal(explicit.status, 0, explicit.stderr);
   for (const args of [[], [...base, "--format", "invalid"], [...base, "extra"], [...base, "--byte-budget", "Infinity"], [...base, "--byte-budget", "512"]]) {
     const result = run([...args, "--json"]);
-    assert.equal(result.status, 2, result.stderr);
-    const error = JSON.parse(result.stderr) as { code: string; detail: string; next_steps: string[] };
-    assert.match(error.code, /INVALID_ARGUMENT|BUDGET_TOO_SMALL/);
-    assert.ok(error.next_steps.length > 0);
-    // The host adds the original invocation to recovery/refusal metadata.
-    // Package-owned refusal text and remedies must remain path-free.
-    assert.ok(!JSON.stringify({ detail: error.detail, next_steps: error.next_steps }).includes(root));
+    assertCliRefusal(result, /INVALID_ARGUMENT|BUDGET_TOO_SMALL/, root);
   }
-  assert.equal(fingerprint(pmRoot), before);
+  assert.equal(fingerprintTree(pmRoot, () => "symbolic-link"), before);
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-    t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     const result = await harness.runCommand({ command: "context-witnesses", pmRoot, options: { packet: packetPath }, global: {} });
     assert.equal(result.errorMessage, undefined);
     const global = await harness.runCommand({ command: "context-witnesses", pmRoot, options: { packet: packetPath, byteBudget: "4000" }, global: { json: true } });

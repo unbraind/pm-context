@@ -1,6 +1,7 @@
+import { installBuiltExtension as installBuiltFixture } from "./support/protocol.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -140,11 +141,7 @@ async function cliFixture(t: TestContext, custom = false) {
   });
   const extensionRoot = join(initialized.path, "extensions");
   mkdirSync(extensionRoot, { recursive: true });
-  const installedRoot = join(extensionRoot, "pm-context");
-  mkdirSync(installedRoot);
-  cpSync(join(packageRoot, "manifest.json"), join(installedRoot, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installedRoot, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installedRoot, "node_modules"), "dir");
+  installBuiltFixture(initialized.path);
   if (custom) {
     const customRoot = join(extensionRoot, "custom-kinds");
     mkdirSync(customRoot);

@@ -1,6 +1,7 @@
+import { installBuiltExtension as installBuiltFixture } from "./support/protocol.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -197,11 +198,7 @@ test("installed CLI uses real tracker history and restores deferred data by vers
   await update(f.id, updated, f.client);
   await comments(f.id, { add: "Large deferred collection entry ".repeat(300), author }, f.client);
   const packageRoot = resolve(import.meta.dirname, "..");
-  const installed = join(f.client.pmRoot, "extensions", "pm-context");
-  mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  installBuiltFixture(f.client.pmRoot);
   const noGit = join(f.client.cwd, "no-git");
   mkdirSync(noGit);
   const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");

@@ -1,4 +1,5 @@
 /** Exhaustive answer-preserving reduction over an explicitly declared finite task. */
+import { protocolIdentifier as id, protocolErrorArgs } from "./protocol-values.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual, types } from "node:util";
 import { encodeToon as encode } from "@unbrained/pm-cli/sdk/testing";
@@ -63,7 +64,8 @@ export class AnswerReductionError extends PmCliError {
   /** Corrective action available alongside the host next_steps field. */
   readonly remedy: string;
   constructor(code: AnswerReductionError["code"], remedy: string) {
-    super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] }); this.remedy = remedy;
+    super(...protocolErrorArgs(code, remedy));
+    this.remedy = remedy;
   }
 }
 /** Reject exotic objects, hidden keys and accessor/serialization hooks at the boundary. */
@@ -81,8 +83,6 @@ function keys(value: Record<string, unknown>, allowed: string[]): boolean {
 function dense(value: unknown, maximum: number): value is unknown[] {
   return !types.isProxy(value) && Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype && value.length <= maximum && Reflect.ownKeys(value).length === value.length + 1 && Array.from({ length: value.length }, (_, i) => Object.getOwnPropertyDescriptor(value, i)).every((entry) => entry !== undefined && "value" in entry && entry.enumerable);
 }
-/** Coordinates are opaque identifiers; prototype-like names are safe Map keys. */
-function id(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value); }
 /** Text preserves whitespace exactly; only empty/blank declarations are refused. */
 function label(value: unknown): value is string { return typeof value === "string" && value.length <= 256 && value.trim().length > 0; }
 /** Scalar domains avoid arithmetic and preserve distinctions between strings and numbers. */

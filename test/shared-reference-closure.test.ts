@@ -1,7 +1,8 @@
+import { installBuiltExtension } from "./support/protocol.ts";
 import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -28,7 +29,7 @@ test(`${testDepth(500)} seeded reference graphs resolve every SDK and wire bindi
   function random(max: number): number { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % max; }
   for (let sequence = 0; sequence < testDepth(500); sequence++) {
     const format = sequence % 2 ? "json" : "toon";
-    const entries = Array.from({ length: 6 }, (_, i) => ({ revision: `revision-${sequence}-${i}`, value: { text: `${i}: quotes \", CRLF\r\n and 📚 ${"value ".repeat(5 + random(20))}`, relationships: [{ id: `related-${i}` }] } }));
+    const entries = Array.from({ length: 6 }, (_, i) => ({ revision: `revision-${sequence}-${i}`, value: { text: `${i}: quotes ", CRLF\r\n and 📚 ${"value ".repeat(5 + random(20))}`, relationships: [{ id: `related-${i}` }] } }));
     entries[1] = entries[0]!;
     entries[2] = { ...entries[0]!, revision: `other-${sequence}` };
     const criteria = Array.from({ length: 1 + random(8) }, (_, i) => {
@@ -98,9 +99,8 @@ test("expanded and factored native SDK and installed Node/Bun CLI references res
   const { item } = await create({ title: "Reference source", body: "Native quoted \" evidence\r\n📚 ".repeat(30), author: "fixture", unset: ["parent", "goal", "objective", "assignee"], clearDeps: true }, client);
   const criteria = Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, text: `Criterion ${i}`, evidence: [{ item: item.id, field: "body" }] }));
   const observed = await source.createSharedEvidenceReader(client.pmRoot)({ item: item.id, field: "body" });
-  const packageRoot = resolve(import.meta.dirname, ".."); const extension = join(client.pmRoot, "extensions", "pm-context"); mkdirSync(extension, { recursive: true });
-  cpSync(join(packageRoot, "dist"), join(extension, "dist"), { recursive: true }); cpSync(join(packageRoot, "manifest.json"), join(extension, "manifest.json"));
-  symlinkSync(join(packageRoot, "node_modules"), join(extension, "node_modules"), "dir");
+  const packageRoot = resolve(import.meta.dirname, "..");
+  installBuiltExtension(client.pmRoot);
   const noGit = join(root, "no-git"); mkdirSync(noGit); const packet = join(root, "packet.json");
   const bun = spawnSync("bun", ["-e", "process.stdout.write(process.execPath)"], { encoding: "utf8" }); assert.equal(bun.status, 0);
   for (const format of ["json", "toon"] as const) for (const representation of ["factored", "expanded"] as const) {

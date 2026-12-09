@@ -1,12 +1,14 @@
+import { isolatedCliEnvironment, installBuiltExtension as installBuiltFixture } from "./support/protocol.ts";
+import { scratchTracker } from "./support/tracker.ts";
 import { testDepth, testTimeout } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { encode } from "@toon-format/toon";
-import { create, init, isPmCliExpectedError, readLocatedItem, readSettings, schemaAddField, serializeItemDocument } from "@unbrained/pm-cli/sdk";
+import { create, isPmCliExpectedError, readLocatedItem, readSettings, schemaAddField, serializeItemDocument } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { buildAgentHandoff, buildContextPack, buildPhaseContext, buildSuggestedAgentCommandArgv, buildSuggestedCommand, commandExamples, encodePhaseContext, quotePosixArgument, readPmItems, TASK_PHASES } from "../index.ts";
 import type { SuggestedCommand, SuggestedAgentCommandInput } from "../index.ts";
@@ -65,10 +67,15 @@ test(`one POSIX renderer round-trips ${testDepth(500)} seeded arbitrary keys and
   assert.throws(() => buildSuggestedCommand(["pm", "get", "\ud800"]), /well-formed Unicode/);
 });
 
+/** Replace only the executable with the pinned CLI, preserving emitted arguments exactly. */
+function runSuggested(root: string, environment: NodeJS.ProcessEnv, argv: readonly string[]) {
+  const cli = resolve(import.meta.dirname, "../node_modules/@unbrained/pm-cli/dist/cli.js");
+  return spawnSync(process.execPath, [cli, ...argv.slice(1)], { cwd: root, encoding: "utf8", env: environment, timeout: testTimeout(15000) });
+}
+
 test("fixed review key refuses unsupported restoration; every emitted phase receipt executes with the pinned CLI outside Git", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "command-packet-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("safe", { defaults: true, agentGuidance: "skip", author: "fixture" }, client);
+  const client = await scratchTracker(root, "safe", "fixture");
   await schemaAddField("custom_signal", { type: "string", commands: ["create", "update"], author: "fixture" }, client);
   const { item } = await create({ title: "Command safety", description: "Investigate", body: "Implement", acceptanceCriteria: "Review", author: "fixture" }, client);
   const path = join(client.pmRoot, "tasks", `${item.id}.toon`);
@@ -80,9 +87,7 @@ test("fixed review key refuses unsupported restoration; every emitted phase rece
   const admitted = (await readLocatedItem({ id: item.id, type: "Task", itemPath: path, item_format: "toon" }, { schema: (await readSettings(client.pmRoot)).schema })).document.metadata;
   assert.ok(Object.hasOwn(admitted, "a;printf X"));
   const before = readFileSync(path);
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const noGit = join(root, "no-executables"); mkdirSync(noGit);
-  const environment = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), HOME: root, PM_PATH: client.pmRoot, PM_AUTHOR: "fixture", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() };
+  const environment = isolatedCliEnvironment(root, client.pmRoot, "fixture");
   let executed = 0;
   for (const phase of TASK_PHASES) for (const format of ["json", "toon"] as const) {
     const packet = await buildPhaseContext({ phase, items: [item.id], contracts: { investigation: ["title", "description"], implementation: ["title", "body"], review: ["title", "acceptance_criteria"], handoff: ["title", "status", "unknown_native"] }, format, byte_budget: 50000, session: { version: 1, id: "safe", token_budget: 50000, spent_tokens: 0, seen_item_ids: [] } }, client.pmRoot);
@@ -93,7 +98,7 @@ test("fixed review key refuses unsupported restoration; every emitted phase rece
       shellRoundtrip(command, root);
       // Execute the exact emitted argv after replacing only the executable with
       // the repository-pinned entrypoint. No flag repairs or selector rewrites.
-      const result = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), ...command.argv.slice(1)], { cwd: root, encoding: "utf8", env: environment, timeout: testTimeout(15000) });
+      const result = runSuggested(root, environment, command.argv);
       assert.equal(result.status, 0, `${JSON.stringify(command.argv)}: ${result.stderr}`);
       const restored = (command.argv.includes("--json") ? JSON.parse(result.stdout) : decodeToon(result.stdout)) as { item: Record<string, unknown> };
       const index = command.argv.indexOf("--fields");
@@ -114,7 +119,7 @@ test("fixed review key refuses unsupported restoration; every emitted phase rece
     assert.equal("restore_reference_with" in packet.read_session!, false, "unsafe SDK legacy template stays out of the package wire format");
   }
   for (const command of [fileLinkCommand(), buildSuggestedCommand(["pm", "comments", "--help"]), buildSuggestedCommand(["pm", "history", "--help"])]) {
-    const result = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), ...command.argv.slice(1)], { cwd: root, encoding: "utf8", env: environment, timeout: testTimeout(15000) });
+    const result = runSuggested(root, environment, command.argv);
     assert.equal(result.status, 0, result.stderr); executed++;
   }
   t.diagnostic(`${executed} exact emitted commands accepted by the pinned CLI outside Git`);
@@ -142,16 +147,12 @@ test("handoff ids, selectors, free-form override refusal, registered examples an
   assert.ok(harness.activation.registrations.commands.length > 0);
   // Exercise host serialization of an actual unreadable tracker, rather than a
   // simulated SDK exception. Git is needed only for this file-focus command.
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("wire", { defaults: true, agentGuidance: "skip", author: "fixture" }, client);
+  const client = await scratchTracker(root, "wire", "fixture");
   const created = await create({ title: "Wire refusal", author: "fixture" }, client);
   writeFileSync(join(client.pmRoot, "tasks", `${created.item.id}.toon`), "[invalid");
   assert.equal(spawnSync("git", ["init", "-b", "main"], { cwd: root, encoding: "utf8" }).status, 0);
   const packageRoot = resolve(import.meta.dirname, "..");
-  const installed = join(client.pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  installBuiltFixture(client.pmRoot);
   const args = [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-pack", "--files", "source.ts", "--json"];
   const result = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", env: { ...process.env, PM_PATH: client.pmRoot, PM_AUTHOR: "fixture" } });
   assert.equal(result.status, 2, result.stderr);
@@ -164,18 +165,12 @@ test("handoff ids, selectors, free-form override refusal, registered examples an
 
 test("runtime refreshes, discovery, recovery and static help examples execute through the installed pinned CLI", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "command-execution-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("pm", { defaults: true, agentGuidance: "skip", author: "fixture" }, client);
+  const client = await scratchTracker(root, "pm", "fixture");
   const items = [];
   for (const id of ["pm-1234", "pm-5678"]) items.push((await create({ id, title: `Example ${id}`, author: "fixture" }, client)).item);
   assert.deepEqual(items.map((item) => item.id), ["pm-1234", "pm-5678"]);
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const installed = join(client.pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
-  const noGit = join(root, "no-executables"); mkdirSync(noGit);
-  const environment = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), HOME: root, PM_PATH: client.pmRoot, PM_AUTHOR: "fixture", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() };
+  installBuiltFixture(client.pmRoot);
+  const environment = isolatedCliEnvironment(root, client.pmRoot, "fixture");
   const pack = buildContextPack(items);
   const delta = await buildSincePack(client.pmRoot, await readPmItems(client.pmRoot), new Set(), { author: "fixture", tokenBudget: 100000, from: "2000-01-01T00:00:00Z" });
   const recovery = [new SinceError("HISTORY_EXPIRED", "Reorient", ["pm", "context", "--for", "handoff"]), new FileFocusError("TRACKER_READ_FAILED", "Repair", undefined, ["pm", "validate"])];
@@ -183,14 +178,14 @@ test("runtime refreshes, discovery, recovery and static help examples execute th
   let executed = 0;
   for (const command of pending) {
     shellRoundtrip(command, root);
-    const result = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), ...command.argv.slice(1)], { cwd: root, encoding: "utf8", env: environment, timeout: testTimeout(15000) });
+    const result = runSuggested(root, environment, command.argv);
     assert.equal(result.status, 0, `${JSON.stringify(command.argv)}: ${result.stderr}`); executed++;
     if (command.argv.includes("--json") || command.argv.includes("json")) {
       const output: unknown = JSON.parse(result.stdout);
       // Exercise commands produced by the actual CLI response, including refresh
       // argv, rather than constructing a matching invocation in the test.
       for (const suggestion of commands(output)) {
-        const restored = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), ...suggestion.argv.slice(1)], { cwd: root, encoding: "utf8", env: environment, timeout: testTimeout(15000) });
+        const restored = runSuggested(root, environment, suggestion.argv);
         assert.equal(restored.status, 0, `${JSON.stringify(suggestion.argv)}: ${restored.stderr}`); executed++;
       }
     }

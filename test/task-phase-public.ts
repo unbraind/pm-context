@@ -1,3 +1,4 @@
+import { assertNativeBinding } from "./support/protocol.ts";
 /** Reproducible read-only validation of committed public tracker snapshots outside Git. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -57,8 +58,7 @@ try {
         assert.equal(Buffer.byteLength(encoded), packet.bytes); assert.ok(packet.bytes <= 16000);
         assert.deepEqual(format === "json" ? JSON.parse(encoded) : decodeToon(encoded), packet);
         for (const binding of packet.bindings) {
-          const fact = packet.facts.find((row) => row.id === binding.fact)!; assert.ok("value_json" in fact);
-          assert.deepEqual(JSON.parse(fact.value_json), source[binding.field]); mandatory++;
+          assertNativeBinding(packet, binding, source); mandatory++;
         }
         assert.equal(packet.bindings.length, request.contracts[phase].length);
         omissions += packet.omission_receipt.omitted_field_group_count;

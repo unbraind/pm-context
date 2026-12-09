@@ -1,34 +1,25 @@
+import { sinceFixture, emptyDeltaEvent, blockedPair } from "./support/since-fixture.ts";
+import { installBuiltExtension, noGitCommand } from "./support/protocol.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import test, { type TestContext } from "node:test";
-import { init, historyCompact, createHistoryEntry, appendHistoryEntry, emptyImportedDocument } from "@unbrained/pm-cli/sdk";
+import { historyCompact, createHistoryEntry, appendHistoryEntry, emptyImportedDocument } from "@unbrained/pm-cli/sdk";
 import { create, comments, claim, release, update, close, reopen, deleteItem } from "@unbrained/pm-cli/sdk/core";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import extension, { readPmItems } from "../index.ts";
 import { buildSincePack, encodeSincePack, SinceError, SINCE_RETENTION } from "../since.ts";
 import type { ItemMetadata } from "@unbrained/pm-cli/sdk";
-import type { SinceOptions, SincePack } from "../since.ts";
+import type { SincePack } from "../since.ts";
 
 const terminal = new Set(["closed", "canceled"]);
 const epoch = "2000-01-01T00:00:00Z";
 
 /** Use real SDK persistence outside any enclosing Git repository. */
-async function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "since-test-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  await init("delta", { defaults: true, author: "agent-a", agentGuidance: "skip" }, { cwd: root, pmRoot });
-  const client = { cwd: root, pmRoot };
-  /** Read full, certified metadata through the same loader as the command. */
-  const pack = async (options: Partial<SinceOptions> = {}) => buildSincePack(pmRoot, await readPmItems(pmRoot), terminal, {
-    author: "agent-a", tokenBudget: 100_000, ...options,
-  });
-  return { root, pmRoot, client, pack };
+function fixture(t: TestContext) {
+  return sinceFixture(t, "since-test-", 100_000);
 }
 
 /** Assert stable machine-readable remedies in addition to the host exit status. */
@@ -168,37 +159,22 @@ test("installed built command works with no Git executable and preserves source 
   const f = await fixture(t);
   const id = (await create({ title: "No git delta", author: "agent-a" }, f.client)).item.id;
   await comments(id, { add: "handoff: use the exported parser", author: "agent-a" }, f.client);
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const install = join(f.pmRoot, "extensions", "pm-context");
-  mkdirSync(install, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(install, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(install, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(install, "node_modules"), "dir");
-  const emptyPath = join(f.root, "no-executables");
-  mkdirSync(emptyPath);
+  installBuiltExtension(f.pmRoot);
+  const run = noGitCommand(f.root, f.pmRoot, "agent-a", "context-pack");
   const history = readFileSync(join(f.pmRoot, "history", `${id}.jsonl`), "utf8");
-  const result = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"),
-    "context-pack", "since", "--from", epoch, "--token-budget", "8000", "--json"], {
-    cwd: f.root, encoding: "utf8", env: { ...process.env, PM_PATH: f.pmRoot, PM_AUTHOR: "agent-a", PATH: emptyPath, GIT_CEILING_DIRECTORIES: tmpdir() },
-  });
+  const result = run(["since", "--from", epoch, "--token-budget", "8000", "--json"]);
   assert.equal(result.status, 0, result.stderr);
   const pack = JSON.parse(result.stdout) as SincePack;
   assert.ok(pack.changes.some((row) => row.text.includes("exported parser")));
   assert.ok(Buffer.byteLength(result.stdout) <= 8000);
   assert.equal(pack.budget.ceiling, 8000, "the installed CLI must honor the explicit flag");
   assert.equal(history, readFileSync(join(f.pmRoot, "history", `${id}.jsonl`), "utf8"));
-  const invalid = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"),
-    "context-pack", "since", "--cursor", "bad", "--json"], {
-    cwd: f.root, encoding: "utf8", env: { ...process.env, PM_PATH: f.pmRoot, PM_AUTHOR: "agent-a", PATH: emptyPath, GIT_CEILING_DIRECTORIES: tmpdir() },
-  });
+  const invalid = run(["since", "--cursor", "bad", "--json"]);
   assert.equal(invalid.status, 2);
   const failure = JSON.parse(invalid.stderr) as { code: string; next_steps: string[] };
   assert.equal(failure.code, "INVALID_CURSOR");
   assert.ok(failure.next_steps.length > 0);
-  const small = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"),
-    "context-pack", "since", "--from", epoch, "--token-budget", "512", "--json"], {
-    cwd: f.root, encoding: "utf8", env: { ...process.env, PM_PATH: f.pmRoot, PM_AUTHOR: "agent-a", PATH: emptyPath, GIT_CEILING_DIRECTORIES: tmpdir() },
-  });
+  const small = run(["since", "--from", epoch, "--token-budget", "512", "--json"]);
   assert.equal(small.status, 2);
   assert.equal((JSON.parse(small.stderr) as { code: string }).code, "BUDGET_TOO_SMALL");
 
@@ -399,8 +375,7 @@ test("receipt budgeting drops the last row at an exact serialized boundary", asy
 
 test("checkpoint size stays compact beyond the old 4 MiB event-key limit", async (t) => {
   const f = await fixture(t);
-  const empty = emptyImportedDocument();
-  const entry = createHistoryEntry({ nowIso: epoch, author: "agent-a", op: "update", before: empty, after: empty });
+  const entry = emptyDeltaEvent();
   const count = 65000;
   writeFileSync(join(f.pmRoot, "history", "delta-large.jsonl"), `${JSON.stringify(entry)}\n`.repeat(count));
   const pack = await f.pack({ from: "2099-01-01T00:00:00Z" });
@@ -451,15 +426,16 @@ test("indexed causal merging avoids per-event stream shifts and frontier sorting
   const originalSort = Array.prototype.sort;
   let shifts = 0;
   let sorts = 0;
-  let scans = 0;
+  const traversals = { scans: 0, reset() { this.scans = 0; } };
   const originalEntries = Array.prototype.entries;
   /** Identify only delta-owned event arrays; SDK activity and unrelated arrays stay untouched. */
   function isEvent(value: unknown): boolean {
     return value !== null && typeof value === "object" && "ordinal" in value && "key" in value;
   }
+  const restore = () => { Array.prototype.shift = originalShift; Array.prototype.sort = originalSort; Array.prototype.entries = originalEntries; };
   try {
     Array.prototype.entries = function <T>(this: T[]): ArrayIterator<[number, T]> {
-      if (Array.isArray(this[0]) && isEvent(this[0][0])) scans++;
+      if (Array.isArray(this[0]) && isEvent(this[0][0])) traversals.scans++;
       return originalEntries.call(this) as ArrayIterator<[number, T]>;
     };
     Array.prototype.shift = function <T>(this: T[]): T | undefined {
@@ -474,18 +450,16 @@ test("indexed causal merging avoids per-event stream shifts and frontier sorting
     assert.ok(pack.changes.some((row) => row.id === a) && pack.changes.some((row) => row.id === b));
     assert.equal(shifts, 0, "delta event streams must not move remaining entries per event");
     assert.equal(sorts, 0, "delta stream frontiers must not be sorted per event");
-    assert.ok(scans > 0, "new windows perform a causal frontier scan");
-    scans = 0;
+    assert.ok(traversals.scans > 0, "new windows perform a causal frontier scan");
+    traversals.reset();
     const frozen = checkpoint(f.pmRoot, pack.changes);
     const resumed = await f.pack({ cursor: frozen, tokenBudget: 1300 });
     assert.ok(resumed.omission_receipt.deferred_rows > 0);
     assert.equal(shifts, 0, "pending pages must skip the event merge");
     assert.equal(sorts, 0);
-    assert.equal(scans, 0, "pending pages only validate history prefixes");
+    assert.equal(traversals.scans, 0, "pending pages only validate history prefixes");
   } finally {
-    Array.prototype.shift = originalShift;
-    Array.prototype.sort = originalSort;
-    Array.prototype.entries = originalEntries;
+    restore();
   }
 });
 
@@ -504,44 +478,41 @@ test("obsolete event-key cursors expire with an explicit restart remedy", async 
 
 test("unrelated history does not rescan blocker documents, including empty windows", async (t) => {
   const f = await fixture(t);
-  const id = (await create({ title: "Graph scan sentinel", author: "agent-a" }, f.client)).item.id;
-  const waiting = (await create({ title: "Waiting sentinel", author: "agent-a" }, f.client)).item.id;
-  await update(waiting, { dep: [`id=${id},kind=blocked_by`], author: "agent-a" }, f.client);
+  const { id } = await blockedPair(f.client, "Graph scan sentinel", "Waiting sentinel");
   const baseline = await f.pack({ from: epoch });
   const original = Map.prototype[Symbol.iterator];
-  let scans = 0;
+  const traversals = { scans: 0, reset() { this.scans = 0; } };
   /** Count document traversals only; leave SDK maps and their values intact. */
+  const restore = () => { Map.prototype[Symbol.iterator] = original; };
   Map.prototype[Symbol.iterator] = function <K, V>(this: Map<K, V>): MapIterator<[K, V]> {
     const value: unknown = this.get(id as K);
-    if (value !== null && typeof value === "object" && "title" in value && value.title === "Graph scan sentinel") scans++;
+    if (value !== null && typeof value === "object" && "title" in value && value.title === "Graph scan sentinel") traversals.scans++;
     return original.call(this) as MapIterator<[K, V]>;
   };
   try {
     await f.pack({ cursor: baseline.cursor });
-    const before = scans;
+    const before = traversals.scans;
     for (let index = 0; index < 8; index++) {
       await comments(id, { add: `Graph-neutral comment ${index}`, author: "agent-a" }, f.client);
     }
     await update(id, { title: "Graph scan sentinel", priority: "1", author: "agent-a" }, f.client);
-    scans = 0;
+    traversals.reset();
     const delta = await f.pack({ cursor: baseline.cursor });
-    assert.equal(scans, before, "prose and priority changes must not add graph traversals");
+    assert.equal(traversals.scans, before, "prose and priority changes must not add graph traversals");
     assert.equal(delta.changes.filter((row) => row.kinds.includes("comment")).length, 8);
     assert.ok(!delta.changes.some((row) => row.kinds.includes("unblocked")));
-    scans = 0;
+    traversals.reset();
     await f.pack({ from: "2099-01-01T00:00:00Z" });
-    assert.equal(scans, before, "empty selection must not rescan for unrelated history either");
+    assert.equal(traversals.scans, before, "empty selection must not rescan for unrelated history either");
   } finally {
-    Map.prototype[Symbol.iterator] = original;
+    restore();
   }
 });
 
 
 test("metadata ancestor replacements still recompute indirect blockers", async (t) => {
   const f = await fixture(t);
-  const id = (await create({ title: "Ancestor prerequisite", author: "agent-a" }, f.client)).item.id;
-  const waiting = (await create({ title: "Ancestor dependent", author: "agent-a" }, f.client)).item.id;
-  await update(waiting, { dep: [`id=${id},kind=blocked_by`], author: "agent-a" }, f.client);
+  const { id, waiting } = await blockedPair(f.client, "Ancestor prerequisite", "Ancestor dependent");
   const baseline = await f.pack({ from: epoch });
   const empty = emptyImportedDocument();
   const entry = createHistoryEntry({ nowIso: "2090-01-01T00:00:00Z", author: "agent-a", op: "update", before: empty, after: empty });

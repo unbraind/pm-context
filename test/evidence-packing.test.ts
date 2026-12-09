@@ -1,28 +1,23 @@
+import { tempDirectory, initTestTracker } from "./support/tracker.ts";
+import { noGitCommand, assertCliRefusal, protocolRefusal as code, installBuiltExtension, protocolHarness } from "./support/protocol.ts";
+import { fingerprint } from "./support/snapshot.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import test from "node:test";
-import { init, isPmCliExpectedError } from "@unbrained/pm-cli/sdk";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
 import { create } from "@unbrained/pm-cli/sdk/core";
-import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
+import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { createFreshnessReader, packCriterionEvidence, encodeEvidencePack, parseEvidencePacket, readEvidencePacket } from "../index.ts";
 import type { EvidencePacket } from "../index.ts";
 import builtExtension from "../dist/index.js";
 
-/** Safe typed errors include a concrete remedy and host usage exit code. */
-function code(expected: string) { return (error: unknown) => isPmCliExpectedError(error) && error.code === expected && error.exitCode === 2 && "remedy" in error && typeof error.remedy === "string" && error.remedy.length > 0; }
-/** Detect every tracker write, including runtime files and source links. */
-function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
-    hash.update(entry.name);
-    hash.update(entry.isSymbolicLink() ? "link" : entry.isDirectory() ? fingerprint(join(root, entry.name)) : readFileSync(join(root, entry.name)));
-  }
-  return hash.digest("hex");
+/** Both SDK and installed criterion cases use an isolated tracker with the same defaults. */
+async function criterionTracker(t: TestContext, prefix: string) {
+  const root = tempDirectory(t, prefix);
+  const { path: pmRoot } = await initTestTracker(root, "criterion", "fixture-agent");
+  return { root, pmRoot };
 }
+
 /** Small declaration used to test strict untrusted input validation. */
 function packet(): EvidencePacket { return { criteria: [{ id: "AC1", text: "Recorded title", evidence: [{ item: "sample-task", field: "title" }] }] }; }
 
@@ -48,10 +43,7 @@ test("strict declarations reject unsupported, duplicate, ambiguous and unbounded
 });
 
 test("real no-git SDK tracker packs whole criterion groups, counts citations and discloses exact budget losses", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "criterion-pack-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  await init("criterion", { defaults: true, author: "fixture-agent", agentGuidance: "skip" }, { cwd: root, pmRoot });
+  const { root, pmRoot } = await criterionTracker(t, "criterion-pack-");
   const item = (await create({ title: "Unicode 📚, quoted \"title\"", description: "Complete recorded details ".repeat(100), body: "Body\nwith café", author: "fixture-agent" }, { cwd: root, pmRoot })).item;
   const input: EvidencePacket = { criteria: [
     { id: "AC2", text: "Retain complete details", evidence: [{ item: item.id, field: "description" }, { item: item.id, field: "body" }] },
@@ -110,10 +102,7 @@ test("real no-git SDK tracker packs whole criterion groups, counts citations and
 });
 
 test("installed command and compiled SDK return bounded lossless JSON/TOON with no Git executable or tracker writes", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "criterion-cli-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  await init("criterion", { defaults: true, author: "fixture-agent", agentGuidance: "skip" }, { cwd: root, pmRoot });
+  const { root, pmRoot } = await criterionTracker(t, "criterion-cli-");
   const item = (await create({ title: "CLI recorded title", author: "fixture-agent" }, { cwd: root, pmRoot })).item;
   const input = packet(); input.criteria[0]!.evidence[0]!.item = item.id;
   const packetPath = join(root, "packet.json"); writeFileSync(packetPath, JSON.stringify(input));
@@ -122,18 +111,8 @@ test("installed command and compiled SDK return bounded lossless JSON/TOON with 
   const invalid = join(root, "invalid.json"); writeFileSync(invalid, "invalid");
   assert.throws(() => readEvidencePacket(invalid), code("INPUT_UNAVAILABLE"));
   writeFileSync(invalid, "{}"); assert.throws(() => readEvidencePacket(invalid), code("INVALID_PACKET"));
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const installed = join(pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
-  const noGit = join(root, "no-git"); mkdirSync(noGit);
-  /** Exercise the installed package through the real parser without a Git executable. */
-  function run(args: string[]) {
-    return spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-evidence", ...args], {
-      cwd: root, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), PM_PATH: pmRoot, PM_AUTHOR: "fixture-agent", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() },
-    });
-  }
+  installBuiltExtension(pmRoot);
+  const run = noGitCommand(root, pmRoot, "fixture-agent", "context-evidence");
   const before = fingerprint(pmRoot);
   for (const format of ["json", "toon"] as const) {
     const result = run(["--packet", packetPath, "--format", format]);
@@ -147,15 +126,10 @@ test("installed command and compiled SDK return bounded lossless JSON/TOON with 
   assert.equal(JSON.parse(global.stdout).criteria[0].state, "linked");
   for (const args of [[], ["--packet", packetPath, "--format", "bad"], ["--packet", packetPath, "extra"], ["--packet", packetPath, "--byte-budget", "NaN"], ["--packet", packetPath, "--byte-budget", "512"]]) {
     const result = run([...args, "--json"]);
-    assert.equal(result.status, 2, result.stderr);
-    const error = JSON.parse(result.stderr) as { code: string; detail: string; next_steps: string[] };
-    assert.match(error.code, /INVALID_ARGUMENT|BUDGET_TOO_SMALL/);
-    assert.ok(error.next_steps.length > 0);
-    assert.ok(!JSON.stringify({ detail: error.detail, remedies: error.next_steps }).includes(root));
+    assertCliRefusal(result, /INVALID_ARGUMENT|BUDGET_TOO_SMALL/, root);
   }
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-    t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     const handler = harness.activation.commands.handlers.find((entry) => entry.command === "context-evidence")!;
     for (const global of [{}, { json: true }]) {
       const result = await handler.run({ command: "context-evidence", args: [], pm_root: pmRoot, options: { packet: packetPath }, global }) as { output: string };

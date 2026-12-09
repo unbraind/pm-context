@@ -1,3 +1,4 @@
+import { objectRecord as object, knownKeys as keys, protocolIdentifier as identifier, protocolErrorArgs } from "./protocol-values.js";
 import { encodeToon } from "@unbrained/pm-cli/sdk/testing";
 /** Portable assumption validation; manifests contain digests, never source snapshots. */
 import { isUtf8 } from "node:buffer";
@@ -12,7 +13,7 @@ export class FreshnessError extends PmCliError {
     /** Concrete recovery action safe to expose in a public receipt. */
     remedy;
     constructor(code, remedy) {
-        super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+        super(...protocolErrorArgs(code, remedy));
         this.remedy = remedy;
     }
 }
@@ -29,16 +30,10 @@ function canonical(value) {
 }
 /** Hash values independent of property insertion order and process locale. */
 function digest(value) { return createHash("sha256").update(canonical(value)).digest("hex"); }
-/** Require plain JSON objects at untrusted protocol boundaries. */
-function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
-/** Restrict public coordinates to bounded, printable identifiers. */
-function identifier(value) { return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value); }
 /** Evidence paths are portable relative coordinates, never URLs or parent traversal. */
 function evidencePath(value) {
     return typeof value === "string" && value.length > 0 && value.length <= 512 && !isAbsolute(value) && !/[\\:\x00-\x1f\x7f]/.test(value) && value.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 }
-/** Reject unknown fields so producers cannot silently rely on unvalidated semantics. */
-function keys(value, allowed) { return Object.keys(value).every((key) => allowed.includes(key)); }
 /** Validate every source coordinate before any adapter or filesystem access. */
 function sourceValid(value) {
     if (!object(value))
@@ -247,6 +242,15 @@ export function readFreshnessJson(path) {
     }
     catch {
         throw new FreshnessError("INPUT_UNAVAILABLE", "Supply a valid UTF-8 JSON packet or manifest file.");
+    }
+}
+/** Reuse the bounded JSON reader while keeping each protocol's own path-free refusal. */
+export function readProtocolJson(path, unavailable) {
+    try {
+        return readFreshnessJson(path);
+    }
+    catch {
+        throw unavailable();
     }
 }
 /** Stateless authoritative SDK reads; reusing an adapter never reuses an earlier source value. */

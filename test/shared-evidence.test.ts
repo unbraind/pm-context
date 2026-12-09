@@ -1,36 +1,28 @@
+import { baselineMetadata, xorshift, modelPeer, nextModelText } from "./support/native-model.ts";
+import { scratchTracker, tempDirectory } from "./support/tracker.ts";
+import { protocolRefusal as code, installBuiltExtension, protocolHarness } from "./support/protocol.ts";
+import { fingerprint as fingerprintTree } from "./support/snapshot.ts";
 import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import test from "node:test";
-import { create, focus, init, isPmCliExpectedError, readSettings, resolveRuntimeStatusRegistry, schemaAddStatus, update } from "@unbrained/pm-cli/sdk";
-import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
+import test, { type TestContext } from "node:test";
+import { create, readSettings, resolveRuntimeStatusRegistry, schemaAddStatus, update } from "@unbrained/pm-cli/sdk";
+import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import { runWithActiveExtensions } from "@unbrained/pm-cli/sdk/runtime";
 import extension, { createFreshnessReader, createSharedEvidenceReader, encodeSharedEvidence, packCriterionEvidence, packSharedEvidence, parseSharedEvidenceRequest } from "../index.ts";
 import type { SharedEvidencePack, SharedEvidenceRequest } from "../index.ts";
 import builtExtension from "../dist/index.js";
 import { assertSharedReferenceClosure } from "./shared-reference-closure.ts";
 
-/** Typed refusal assertions also require the host remedy contract. */
-function code(expected: string) { return (error: unknown) => isPmCliExpectedError(error) && error.code === expected && error.exitCode === 2 && "remedy" in error && typeof error.remedy === "string" && error.remedy.length > 0; }
-/** Read-only packet operations must preserve all tracker bytes, including runtime files. */
-function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const row of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
-    hash.update(row.name).update(row.isSymbolicLink() ? readlinkSync(join(root, row.name)) : row.isDirectory() ? fingerprint(join(root, row.name)) : readFileSync(join(root, row.name)));
-  }
-  return hash.digest("hex");
-}
 /** Scratch trackers are deliberately outside Git and contain no SDK mocks. */
-async function tracker() {
-  const root = mkdtempSync(join(tmpdir(), "shared-evidence-"));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("shared", { defaults: true, author: "fixture", agentGuidance: "skip" }, client);
+async function tracker(t: TestContext) {
+  const root = tempDirectory(t, "shared-evidence-");
+  const client = await scratchTracker(root, "shared", "fixture");
   const { item } = await create({ title: "Shared source", description: "Exact 📚 fragment, with quotes \" and CRLF\r\n".repeat(50), author: "fixture", unset: ["parent", "goal", "objective", "assignee"], clearDeps: true }, client);
-  return { root, client, item };
+  return { root, client, item, read: createSharedEvidenceReader(client.pmRoot) };
 }
 /** One criterion can be repeated without losing its independent binding. */
 function request(item = "shared-task", count = 1): SharedEvidenceRequest {
@@ -76,9 +68,8 @@ test("strict shared request schema rejects malformed, sparse, exotic and extreme
 });
 
 test("twenty real SDK bindings retain twenty citation paths, one text copy and equivalent expanded coverage", async (t) => {
-  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const read = createSharedEvidenceReader(client.pmRoot);
-  const input = request(item.id, 20); const original = JSON.stringify(input); const before = fingerprint(client.pmRoot);
+  const { root, client, item, read } = await tracker(t);
+  const input = request(item.id, 20); const original = JSON.stringify(input); const before = fingerprintTree(client.pmRoot, readlinkSync);
   for (const format of ["json", "toon"] as const) {
     const factored = await packSharedEvidence({ ...input, format }, read); roundtrip(factored, format);
     const full = await packSharedEvidence({ ...input, format, representation: "expanded" }, read); roundtrip(full, format);
@@ -99,7 +90,7 @@ test("twenty real SDK bindings retain twenty citation paths, one text copy and e
   const empty = await packSharedEvidence({ criteria: [{ id: "none", text: "No declared evidence", evidence: [] }] }, read); roundtrip(empty, "toon");
   assert.equal(empty.criteria[0]!.state, "unlinked"); assert.deepEqual(empty.fragments, []);
   await assert.rejects(packSharedEvidence({ ...input, byte_budget: 512 }, read), code("BUDGET_TOO_SMALL"));
-  assert.equal(JSON.stringify(input), original); assert.equal(fingerprint(client.pmRoot), before);
+  assert.equal(JSON.stringify(input), original); assert.equal(fingerprintTree(client.pmRoot, readlinkSync), before);
   const first = await read({ item: item.id, field: "description" });
   await update(item.id, { description: "Changed away", author: "fixture", unset: ["parent", "goal", "objective"] }, client);
   await update(item.id, { description: first.value as string, author: "fixture", unset: ["parent", "goal", "objective"] }, client);
@@ -119,8 +110,7 @@ test("twenty real SDK bindings retain twenty citation paths, one text copy and e
 });
 
 test("finite JSON source and output fuzz refuses lossy values and preserves previous-version compatible values", async (t) => {
-  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const read = createSharedEvidenceReader(client.pmRoot);
+  const { item, read } = await tracker(t);
   await assert.rejects(packSharedEvidence(request("missing"), read), code("SOURCE_UNAVAILABLE"));
   const missing = request(item.id); missing.criteria[0]!.evidence[0]!.field = "missing";
   await assert.rejects(packSharedEvidence(missing, read), code("SOURCE_UNAVAILABLE"));
@@ -148,17 +138,13 @@ test("finite JSON source and output fuzz refuses lossy values and preserves prev
 });
 
 test(`${testDepth(500)} seeded state sequences preserve all native fields, relationships, old-request replays and whitespace through SDK read-back`, async (t) => {
-  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const peer = (await create({ title: "Related peer", author: "fixture", unset: ["parent", "goal", "objective", "assignee"], clearDeps: true }, client)).item;
-  await update(item.id, {
-    author: "fixture", parent: peer.id, goal: "Goal", objective: "Objective", assignee: "fixture", reviewer: "reviewer", priority: 0, tags: "one,two", deadline: "2030-01-01", estimatedMinutes: "13", body: "Body\r\n", acceptanceCriteria: "One; Two", definitionOfReady: "Ready", order: "12", risk: "medium", confidence: "85", sprint: "future", release: "future", value: "Value", impact: "Impact", outcome: "Outcome", whyNow: "Reason", blockedBy: peer.id, blockedReason: "Wait", reporter: "fixture", severity: "high", environment: "test", reproSteps: "Reproduce", resolution: "Pending", expectedResult: "Expected", actualResult: "Actual", affectedVersion: "old", fixedVersion: "new", component: "context", regression: "true", customerImpact: "Bounded", comment: ["text=Comment"], note: ["text=Note"], learning: ["text=Learning"], file: ["path=index.ts"], test: ["command=node --version"], doc: ["path=README.md"], reminder: ["at=2030-01-01T00:00:00Z,text=Reminder"], event: ["start=2030-01-01T00:00:00Z,end=2030-01-01T01:00:00Z,title=Event"], replaceDeps: true, dep: [`id=${peer.id},kind=related_to`],
-  }, client);
+  const { root, client, item } = await tracker(t);
+  const peerId = await modelPeer(client, "Related peer", true);
+  await update(item.id, { ...baselineMetadata(peerId) }, client);
   const sdkRead = createFreshnessReader(client.pmRoot, root); const read = createSharedEvidenceReader(client.pmRoot);
   const initial = await sdkRead({ kind: "item", id: item.id }) as Record<string, unknown>;
   const fields = Object.keys(initial); assert.ok(fields.length >= 45);
-  let seed = 0x29fa2026;
-  /** Deterministic operation selection provides a reproducible model transcript. */
-  function random(max: number) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % max; }
+  const random = xorshift(0x29fa2026);
   const custom: string[] = [];
   for (let i = 0; i < 5; i++) {
     const name = `stage_${random(100000)}_${i}`; custom.push(name);
@@ -168,9 +154,8 @@ test(`${testDepth(500)} seeded state sequences preserve all native fields, relat
   assert.ok(custom.every((name) => registry.active_statuses.has(name)));
   const saved: SharedEvidenceRequest[] = []; const seen = new Set<string>(); let roundtrips = 0; let refusals = 0;
   for (let sequence = 0; sequence < testDepth(500); sequence++) {
-    await focus(random(2) ? peer.id : item.id, {}, client);
-    const variant = [" text ", "\r\nparagraph\r\n", "\nparagraph\n", "", "é📚,\"\\"][random(5)]!;
-    await update(item.id, { author: "fixture", description: variant, body: variant, priority: random(5), status: custom[random(5)]!, ...(random(2) ? { parent: peer.id } : { unset: ["parent"] }), goal: "Goal", objective: "Objective", replaceDeps: true, dep: [`id=${peer.id},kind=${random(2) ? "related_to" : "blocked_by"}`] }, client);
+    const variant = await nextModelText(client, item.id, peerId, random);
+    await update(item.id, { author: "fixture", description: variant, body: variant, priority: random(5), status: custom[random(5)]!, ...(random(2) ? { parent: peerId } : { unset: ["parent"] }), goal: "Goal", objective: "Objective", replaceDeps: true, dep: [`id=${peerId},kind=${random(2) ? "related_to" : "blocked_by"}`] }, client);
     // The reference model stores authoritative SDK state, never a handwritten
     // approximation of native trimming, status aliases or relationship parsing.
     const model = await sdkRead({ kind: "item", id: item.id }) as Record<string, unknown>;
@@ -180,10 +165,10 @@ test(`${testDepth(500)} seeded state sequences preserve all native fields, relat
     for (const input of [fresh, saved[random(saved.length)]!]) {
       const format = random(2) ? "json" : "toon";
       const replay = JSON.parse(JSON.stringify(input, null, 2).replaceAll("\n", "\r\n")) as SharedEvidenceRequest;
-      const before = fingerprint(client.pmRoot);
+      const before = fingerprintTree(client.pmRoot, readlinkSync);
       if (replay.criteria.some((criterion) => criterion.evidence.some((binding) => !Object.hasOwn(model, binding.field)))) {
         for (const representation of ["factored", "expanded"] as const) { await assert.rejects(packSharedEvidence({ ...replay, format, representation }, read), code("SOURCE_UNAVAILABLE")); refusals++; }
-        assert.equal(fingerprint(client.pmRoot), before); continue;
+        assert.equal(fingerprintTree(client.pmRoot, readlinkSync), before); continue;
       }
       const factored = await packSharedEvidence({ ...replay, format }, read); roundtrip(factored, format);
       const full = await packSharedEvidence({ ...replay, format, representation: "expanded" }, read); roundtrip(full, format);
@@ -191,7 +176,7 @@ test(`${testDepth(500)} seeded state sequences preserve all native fields, relat
       assert.deepEqual(expanded(factored), full.evidence); assert.deepEqual(factored.criteria, full.criteria);
       for (const row of expanded(factored)) { seen.add(row.field); assert.deepEqual(JSON.parse(row.value_json), JSON.parse(JSON.stringify(model[row.field]))); }
       assert.deepEqual(await sdkRead({ kind: "item", id: item.id }), model);
-      assert.equal(fingerprint(client.pmRoot), before);
+      assert.equal(fingerprintTree(client.pmRoot, readlinkSync), before);
     }
     const reread = await sdkRead({ kind: "item", id: item.id }) as Record<string, unknown>; assert.equal(reread.id, item.id);
   }
@@ -200,7 +185,7 @@ test(`${testDepth(500)} seeded state sequences preserve all native fields, relat
 });
 
 test("native reader detects competing SDK transitions at every item/history boundary and supports absent legacy history", async (t) => {
-  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { root, client, item } = await tracker(t);
   const extensionPath = join(client.pmRoot, "extensions", "race-fixture"); mkdirSync(extensionPath, { recursive: true });
   const packageRoot = resolve(import.meta.dirname, ".."); symlinkSync(join(packageRoot, "node_modules"), join(extensionPath, "node_modules"), "dir");
   writeFileSync(join(extensionPath, "manifest.json"), JSON.stringify({ name: "race-fixture", version: "1.0.0", entry: "index.mjs", capabilities: ["hooks"] }));
@@ -241,15 +226,14 @@ export function activate(api) {
 });
 
 test("installed CLI and compiled SDK work without Git and refuse malformed guards without side effects", async (t) => {
-  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const packageRoot = resolve(import.meta.dirname, ".."); const installed = join(client.pmRoot, "extensions", "pm-context");
-  mkdirSync(installed, { recursive: true }); cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json")); cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true }); symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  const { root, client, item } = await tracker(t);
+  const packageRoot = resolve(import.meta.dirname, "..");
+  installBuiltExtension(client.pmRoot);
   const noGit = join(root, "no-git"); mkdirSync(noGit);
   const path = join(root, "packet.json"); const input = request(item.id, 3); writeFileSync(path, JSON.stringify(input));
-  const before = fingerprint(client.pmRoot);
+  const before = fingerprintTree(client.pmRoot, readlinkSync);
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-    t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     for (const options of [{}, { packet: " " }]) await assert.rejects(harness.runCommand({ command: "context-evidence-shared", pmRoot: client.pmRoot, options }), code("INVALID_REQUEST"));
     await assert.rejects(harness.runCommand({ command: "context-evidence-shared", pmRoot: client.pmRoot, options: { packet: path }, args: ["extra"] }), code("INVALID_REQUEST"));
     for (const global of [{ json: false }, { json: true }]) {
@@ -270,5 +254,5 @@ test("installed CLI and compiled SDK work without Git and refuse malformed guard
     const result = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-evidence-shared", "--packet", path], { cwd: root, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), PM_PATH: client.pmRoot, PM_AUTHOR: "fixture", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() } });
     assert.equal(result.status, 0, result.stderr); const pack = await packSharedEvidence({ ...input, format }, createSharedEvidenceReader(client.pmRoot)); assert.equal(result.stdout, encodeSharedEvidence(pack, format));
   }
-  assert.equal(fingerprint(client.pmRoot), before);
+  assert.equal(fingerprintTree(client.pmRoot, readlinkSync), before);
 });

@@ -1,3 +1,4 @@
+import { plainRecord as record, knownKeys as keys, protocolIdentifier as identifier, protocolErrorArgs } from "./protocol-values.ts";
 import { buildRestoreCommand, buildSuggestedCommand } from "./suggested-command.ts";
 import type { SuggestedCommand, SuggestedRestore } from "./suggested-command.ts";
 /** Mandatory field contracts over cache-free SDK reads and caller-carried SDK sessions. */
@@ -34,7 +35,7 @@ export class PhaseContextError extends PmCliError {
   /** Concrete retry action, also exposed through the host's next_steps. */
   readonly remedy: string;
   constructor(code: PhaseContextError["code"], remedy: string) {
-    super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+    super(...protocolErrorArgs(code, remedy));
     this.remedy = remedy;
   }
 }
@@ -78,10 +79,6 @@ export interface PhaseContextPacket {
   session_restore?: SuggestedCommand;
 }
 
-/** Reject exotic objects before reading untrusted keys or serializing values. */
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-}
 /** Require dense, ordinary arrays without additional keys. */
 function dense(value: unknown): value is unknown[] {
   return Array.isArray(value) && Object.keys(value).length === value.length && Array.from({ length: value.length }, (_, i) => Object.hasOwn(value, i)).every(Boolean);
@@ -96,10 +93,6 @@ function jsonValue(value: unknown, remaining: { nodes: number }, depth = 0, coun
   // omits those keys. Array holes/undefined elements remain invalid everywhere.
   return record(value) && Object.values(value).every((entry) => (sdk && entry === undefined) || jsonValue(entry, remaining, depth + 1, counters, sdk));
 }
-/** All request objects have closed key sets to prevent ignored misspellings. */
-function keys(value: Record<string, unknown>, allowed: readonly string[]): boolean { return Object.keys(value).every((key) => allowed.includes(key)); }
-/** Portable identifiers are also safe selectors without shell interpolation. */
-function identifier(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value); }
 /** Metadata selectors are top-level field names, never paths or facet expressions. */
 function field(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value); }
 /** Require bounded unique lists and reject sparse entries before iteration. */

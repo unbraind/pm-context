@@ -1,7 +1,8 @@
+import { installBuiltExtension } from "./support/protocol.ts";
 /** Reproducible public-copy session benchmark; never writes to the source checkout. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { claim, comments, create } from "@unbrained/pm-cli/sdk/core";
@@ -32,11 +33,7 @@ function run(args: string[]): string {
 try {
   const archive = execFileSync("git", ["-C", source, "archive", ref, ".agents/pm"], { maxBuffer: 64 * 1024 * 1024 });
   execFileSync("tar", ["-x", "-C", root], { input: archive });
-  const install = join(pmRoot, "extensions", "pm-context");
-  mkdirSync(install, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(install, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(install, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(install, "node_modules"), "dir");
+  installBuiltExtension(pmRoot);
   const items = await readPmItems(pmRoot);
   const publicSha = execFileSync("git", ["-C", source, "rev-parse", ref], { encoding: "utf8" }).trim();
   console.log(JSON.stringify({ item_count: items.length, public_sha: publicSha, cli_version: execFileSync(cli, ["--version"], { encoding: "utf8" }).trim() }));

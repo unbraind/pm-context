@@ -1,3 +1,4 @@
+import { packCommandOptions } from "./support/context-fixtures.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -151,34 +152,12 @@ test("resolveSelectionOptions accepts selector aliases and deduplicates ids", ()
 });
 
 test("buildSuggestedAgentCommand keeps context-pack refresh concise but reproducible", () => {
-  const command = buildSuggestedAgentCommand({
-    commandName: "context-pack",
-    selection: { ids: ["pm-1", "pm-2"], status: undefined, type: undefined, tag: undefined, inferredStatus: false },
-    limit: 40,
-    defaultLimit: 25,
-    recentLimit: 8,
-    defaultRecentLimit: 5,
-    includeClosed: true,
-    neighborhood: false,
-    neighborhoodDepth: 0,
-    includeFormatFlag: true,
-  });
+  const command = buildSuggestedAgentCommand(packCommandOptions({ ids: ["pm-1", "pm-2"] }, { limit: 40, recentLimit: 8, includeClosed: true, neighborhood: false, neighborhoodDepth: 0 }));
   assert.equal(command, "pm context-pack --ids pm-1,pm-2 --format agent --limit 40 --recent 8 --include-closed --without-neighborhood");
 });
 
 test("buildSuggestedAgentCommand keeps single-id refresh commands unchanged", () => {
-  const command = buildSuggestedAgentCommand({
-    commandName: "context-pack",
-    selection: { ids: ["pm-1"], status: undefined, type: undefined, tag: undefined, inferredStatus: false },
-    limit: 25,
-    defaultLimit: 25,
-    recentLimit: 5,
-    defaultRecentLimit: 5,
-    includeClosed: false,
-    neighborhood: true,
-    neighborhoodDepth: 1,
-    includeFormatFlag: true,
-  });
+  const command = buildSuggestedAgentCommand(packCommandOptions({ ids: ["pm-1"] }));
   assert.equal(command, "pm context-pack --id pm-1 --format agent");
 });
 
@@ -533,22 +512,7 @@ test("buildAgentHandoff deps count is 0 when not included", () => {
 });
 
 test("buildSuggestedAgentCommand includes new flags when set", () => {
-  const command = buildSuggestedAgentCommand({
-    commandName: "context-pack",
-    selection: { ids: ["pm-1"], status: undefined, type: undefined, tag: undefined, inferredStatus: false },
-    limit: 25,
-    defaultLimit: 25,
-    recentLimit: 5,
-    defaultRecentLimit: 5,
-    includeClosed: false,
-    neighborhood: true,
-    neighborhoodDepth: 1,
-    includeFormatFlag: true,
-    compress: true,
-    includeDeps: true,
-    maxItems: 10,
-    sections: ["focus", "blockers"],
-  });
+  const command = buildSuggestedAgentCommand(packCommandOptions({ ids: ["pm-1"] }, { compress: true, includeDeps: true, maxItems: 10, sections: ["focus", "blockers"] }));
   assert.equal(command, "pm context-pack --id pm-1 --format agent --include-deps --compress --max-items 10 --section focus --section blockers");
 });
 

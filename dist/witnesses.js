@@ -1,22 +1,17 @@
+import { objectRecord as object, knownKeys as keys, protocolIdentifier as identifier, protocolErrorArgs } from "./protocol-values.js";
 import { encodeToon } from "@unbrained/pm-cli/sdk/testing";
 /** Read-only consistency checks over producer-declared, co-current packet claims. */
 import { PmCliError } from "@unbrained/pm-cli/sdk";
-import { readFreshnessJson } from "./freshness.js";
+import { readProtocolJson } from "./freshness.js";
 /** Stable refusal codes and recovery guidance shared by SDK and CLI. */
 export class WitnessError extends PmCliError {
     /** Action required before safely retrying the operation. */
     remedy;
     constructor(code, remedy) {
-        super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+        super(...protocolErrorArgs(code, remedy));
         this.remedy = remedy;
     }
 }
-/** Accept JSON records without treating arrays or null as declarations. */
-function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
-/** Keep public coordinates bounded and independent of filesystem layout. */
-function identifier(value) { return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value); }
-/** Exact allowed fields prevent producers relying on silently ignored qualifiers. */
-function keys(value, allowed) { return Object.keys(value).every((key) => allowed.includes(key)); }
 /** Compare exact subjects and scopes; no case folding or lexical inference is permitted. */
 function sameSlot(a, b) { return a.kind === b.kind && a.subject === b.subject && a.field === b.field && a.scope === b.scope; }
 /** Bound work and validate the complete schema before considering any conflict. */
@@ -60,13 +55,7 @@ export function parseWitnessPacket(value) {
 }
 /** Reuse the existing bounded UTF-8 JSON reader and expose witness-specific refusals. */
 export function readWitnessPacket(path) {
-    let value;
-    try {
-        value = readFreshnessJson(path);
-    }
-    catch {
-        throw new WitnessError("INPUT_UNAVAILABLE", "Provide a readable regular UTF-8 JSON packet no larger than 262144 bytes.");
-    }
+    const value = readProtocolJson(path, () => new WitnessError("INPUT_UNAVAILABLE", "Provide a readable regular UTF-8 JSON packet no larger than 262144 bytes."));
     return parseWitnessPacket(value);
 }
 /** Return the globally smallest witness; all supported rules require exactly two assertions. */

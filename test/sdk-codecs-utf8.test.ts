@@ -1,9 +1,10 @@
+import { scratchTracker } from "./support/tracker.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { create, decodePmTableRows, encodePmTableRows, estimatePmOutputTokens, init, update } from "@unbrained/pm-cli/sdk";
+import { create, decodePmTableRows, encodePmTableRows, estimatePmOutputTokens, update } from "@unbrained/pm-cli/sdk";
 import { decodeToon, encodeToon } from "@unbrained/pm-cli/sdk/testing";
 import { serveContextReceipt, RECEIPTS_RELATIVE_PATH } from "../context-receipts.ts";
 import { createSdkPacker, readPmItems } from "../index.ts";
@@ -17,8 +18,7 @@ import { encodeEvidencePack, packCriterionEvidence } from "../evidence-packing.t
 async function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "context-codec-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("codec", { defaults: true, agentGuidance: "skip" }, client);
+  const client = await scratchTracker(root, "codec");
   const { item } = await create({ title: "界".repeat(400), body: '漢字 😀 "quoted" \\slash\nnext\tline', author: "fixture" }, client);
   assert.equal(existsSync(join(root, ".git")), false);
   return { client, item, read: createFreshnessReader(client.pmRoot, root) };
@@ -45,7 +45,7 @@ test("SDK receipt overhead includes final self digits, escapes and newline", asy
   for (const width of [0, 1, 2, 3, 4, 40, 400, 4000]) {
     const original = `${JSON.stringify({ focus: [{ id: item.id, title: item.title }] })}${" ".repeat(width)}\n`;
     const served = await serveContextReceipt(client.pmRoot, original, "json", { item_ids: [item.id], files: [] }, {
-      author: "fixture", command: "context-pack", session: `😀漢字\\\"\n${"界".repeat(width)}`,
+      author: "fixture", command: "context-pack", session: `😀漢字\\"\n${"界".repeat(width)}`,
     });
     assert.equal(served.receipt.protocol_tokens, estimatePmOutputTokens(Math.max(0, Buffer.byteLength(served.output) - Buffer.byteLength(original))));
     assert.equal(JSON.parse(served.output).context_receipt.protocol_tokens, served.receipt.protocol_tokens);

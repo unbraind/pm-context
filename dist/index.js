@@ -24,9 +24,8 @@ import { isDeepStrictEqual } from "node:util";
 import { resolveFileFocus, matchFileFocus, rankFileFocus, renderFileFocus, fileLinkCommand, readFileFocusItems } from "./file-focus.js";
 import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
 import { listAllComplete } from "@unbrained/pm-cli/sdk/core";
-import { buildItemContextRelevanceCandidates, certifyCompleteListResult, PmCompleteListValidationError, defaultScoreContextCandidates, packContextCandidates, recordContextUsageServing, } from "@unbrained/pm-cli/sdk/query";
+import { buildItemContextRelevanceCandidates, certifyCompleteListResult, PmCompleteListValidationError, defaultScoreContextCandidates, packContextCandidates, recordContextUsageServing, readContextUsageAffinity, } from "@unbrained/pm-cli/sdk/query";
 import { DEFAULT_REPORT_LIMIT, renderUsageReport, reportContextUsage, resolveSince } from "./context-usage.js";
-import { readContextUsageAffinity } from "@unbrained/pm-cli/sdk/query";
 import { recordReceiptUsage, reportContextReceipts, renderReceiptReport, serveContextReceipt } from "./context-receipts.js";
 /** Stable failure categories reported by context command handlers. */
 export const EXIT_CODE = {
@@ -546,23 +545,111 @@ export function renderMarkdown(pack, options = {}) {
                 lines.push(`- ${link.itemId} ${link.kind}: ${link.value}`);
         }
     }
-    if (include("deps") && pack.deps) {
-        lines.push("", "## Dependencies", "");
-        if (pack.deps.length === 0) {
-            lines.push("_No dependency relationships found._");
-        }
-        else {
-            for (const dep of pack.deps) {
-                lines.push(`- ${dep.itemId}: depends_on [${dep.dependsOn.join(", ")}] | depended_by [${dep.dependedBy.join(", ")}]`);
-            }
-        }
-    }
+    appendDependencies(lines, include("deps") ? pack.deps : undefined);
     lines.push("");
+    return finishMarkdown(lines, compress);
+}
+/** Complete the output with the same final newline in both Markdown renderers. */
+function finishMarkdown(lines, compress) {
     let output = `${lines.join("\n")}\n`;
     if (compress) {
         output = `${output.split("\n").filter((line) => line.trim() !== "").join("\n")}\n`;
     }
     return output;
+}
+/** Render dependencies identically in context packs and handoffs. */
+function appendDependencies(lines, deps) {
+    if (deps) {
+        lines.push("", "## Dependencies", "");
+        if (deps.length === 0) {
+            lines.push("_No dependency relationships found._");
+        }
+        else {
+            for (const dep of deps) {
+                lines.push(`- ${dep.itemId}: depends_on [${dep.dependsOn.join(", ")}] | depended_by [${dep.dependedBy.join(", ")}]`);
+            }
+        }
+    }
+}
+/** Construct fresh flags for the shared focus selectors. */
+function contextSelectionFlags() {
+    return [
+        { long: "--session", value_name: "id", description: "Usage session id (defaults to PM_CONTEXT_SESSION or the receipt id)", type: "string" },
+        { long: "--id", value_name: "id", description: "Focus item id (repeatable or comma-separated)", type: "string", repeatable: true },
+        { long: "--ids", value_name: "ids", description: "Comma-separated focus ids (alias for repeated --id)", type: "string" },
+        { long: "--status", value_name: "status", description: "Filter focus items by status", type: "string" },
+        { long: "--state", value_name: "status", description: "Alias for --status", type: "string" },
+        { long: "--type", value_name: "type", description: "Filter focus items by type", type: "string" },
+        { long: "--kind", value_name: "type", description: "Alias for --type", type: "string" },
+        { long: "--tag", value_name: "tag", description: "Filter focus items by tag", type: "string" },
+    ];
+}
+/** Construct fresh flags for shared neighborhood and output controls. */
+function contextNeighborhoodFlags() {
+    return [
+        { long: "--include-closed", description: "Include closed/canceled items in filtered packs", type: "boolean" },
+        { long: "--without-neighborhood", description: "Omit dependency/dependent neighbors", type: "boolean" },
+        { long: "--neighborhood-depth", value_name: "n", description: `Transitive neighbor hops via dependency graph (0-${MAX_NEIGHBORHOOD_DEPTH}, default: 1; 0 = none)`, type: "string" },
+        { long: "--compress", description: "Minimize output tokens (compact JSON, no blank lines)", type: "boolean" },
+    ];
+}
+/** Read the common pack controls using the same aliases and defaults. */
+function contextPackControls(options, defaultRecentLimit) {
+    const includeClosed = boolOption(options, "include-closed", "includeClosed");
+    const neighborhood = !boolOption(options, "without-neighborhood", "withoutNeighborhood");
+    const neighborhoodDepth = intOptionMin0(options, ["neighborhood-depth", "neighborhoodDepth"], 1);
+    const recentLimit = intOptionMin0(options, ["recent", "recentLimit", "recent-limit"], defaultRecentLimit);
+    const compress = boolOption(options, "compress");
+    const includeDeps = boolOption(options, "include-deps", "includeDeps");
+    const maxItems = intOptionMin0(options, ["max-items", "maxItems"], 0) || undefined;
+    return { includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems };
+}
+/** Keep only selectors that are part of the context pack input. */
+function packSelection(selection) {
+    const { ids, status, type, tag } = selection;
+    return { ids, status, type, tag };
+}
+/** Use one corpus ranking and relationship registry for each command. */
+function contextRanking(items, rankOptions, maxItems) {
+    const ranker = createSdkRanker(items, rankOptions);
+    // Pre-rank the corpus for neighbor relevance. Focus arrives in the final
+    // selection order, including file overlap, after buildContextPack trims.
+    let packer;
+    if (maxItems) {
+        const rankedAll = rankContextItems(items, rankOptions);
+        packer = createSdkPacker(rankedAll, rankedAll);
+    }
+    // One registry per command, so pack dependencies and rendered blockers share kind semantics.
+    const relationshipRegistry = resolveWorkspaceRelationshipKindRegistry();
+    return { ranker, packer, relationshipRegistry };
+}
+/** Keep the host flag shape common while describing each saved artifact accurately. */
+function checkPacketFlag(description) {
+    return { long: "--check", value_name: "file", description, type: "string" };
+}
+/** Default transport for structured protocol commands. */
+function protocolFormatFlag() {
+    return { long: "--format", value_name: "format", description: "toon (default) or json", type: "string" };
+}
+/** Describe the common complete-output byte ceiling. */
+function protocolByteBudgetFlag() {
+    return { long: "--byte-budget", value_name: "n", description: "Complete-output UTF-8 byte ceiling (default 4000)", type: "string" };
+}
+/** Read shared transport options without applying command-specific validation. */
+function checkedPacketOptions(ctx) {
+    const path = stringOption(ctx.options, "packet");
+    const check = stringOption(ctx.options, "check");
+    const declaredFormat = stringOption(ctx.options, "format");
+    return { path, check, declaredFormat, format: declaredFormat ?? (ctx.global.json ? "json" : "toon") };
+}
+/** Validate the identical invocation contract used by evidence and witness reports. */
+function evidenceCommandInput(ctx, Refusal) {
+    const path = stringOption(ctx.options, "packet");
+    const format = stringOption(ctx.options, "format") ?? (ctx.global.json ? "json" : "toon");
+    if (!path || (format !== "json" && format !== "toon") || ctx.args.length) {
+        throw new Refusal("INVALID_ARGUMENT", "Supply --packet JSON with --format json or toon; no positional arguments are accepted.");
+    }
+    return { path, format };
 }
 function titleFor(items, id) {
     return items.find((item) => item.id === id)?.title;
@@ -734,25 +821,11 @@ export function renderAgentHandoff(pack, options = {}) {
             }
         }
     }
-    if (include("deps") && handoff.deps) {
-        lines.push("", "## Dependencies", "");
-        if (handoff.deps.length === 0) {
-            lines.push("_No dependency relationships found._");
-        }
-        else {
-            for (const dep of handoff.deps) {
-                lines.push(`- ${dep.itemId}: depends_on [${dep.dependsOn.join(", ")}] | depended_by [${dep.dependedBy.join(", ")}]`);
-            }
-        }
-    }
+    appendDependencies(lines, include("deps") ? handoff.deps : undefined);
     if (include("refresh")) {
         lines.push("", "## Refresh", "", `\`${handoff.suggestedCommand}\``, `argv: ${JSON.stringify(handoff.suggestedArgv)}`, "");
     }
-    let output = `${lines.join("\n")}\n`;
-    if (compress) {
-        output = `${output.split("\n").filter((line) => line.trim() !== "").join("\n")}\n`;
-    }
-    return output;
+    return finishMarkdown(lines, compress);
 }
 /**
  * Re-certify the full SDK envelope and require its producer's certificate.
@@ -1146,7 +1219,7 @@ function setupCommands(api) {
             { long: "--previous-phase", value_name: "phase", description: "Compare requirements against this phase in the same contract", type: "string" },
             { long: "--include-fields", value_name: "fields", description: "Restore comma-separated optional top-level fields", type: "string" },
             { long: "--byte-budget", value_name: "n", description: "Complete transport byte ceiling, 512-262144 (default 16000)", type: "string" },
-            { long: "--format", value_name: "format", description: "toon (default) or json", type: "string" },
+            protocolFormatFlag(),
         ],
         async run(ctx) {
             const path = stringOption(ctx.options, "packet");
@@ -1185,23 +1258,13 @@ function setupCommands(api) {
         flags: [
             { long: "--changed", description: "Focus linked files changed from an optional Git base, including working changes", type: "boolean" },
             { long: "--files", value_name: "path", description: "Explicit repository-relative file path (repeatable)", type: "string", repeatable: true },
-            { long: "--session", value_name: "id", description: "Usage session id (defaults to PM_CONTEXT_SESSION or the receipt id)", type: "string" },
-            { long: "--id", value_name: "id", description: "Focus item id (repeatable or comma-separated)", type: "string", repeatable: true },
-            { long: "--ids", value_name: "ids", description: "Comma-separated focus ids (alias for repeated --id)", type: "string" },
-            { long: "--status", value_name: "status", description: "Filter focus items by status", type: "string" },
-            { long: "--state", value_name: "status", description: "Alias for --status", type: "string" },
-            { long: "--type", value_name: "type", description: "Filter focus items by type", type: "string" },
-            { long: "--kind", value_name: "type", description: "Alias for --type", type: "string" },
-            { long: "--tag", value_name: "tag", description: "Filter focus items by tag", type: "string" },
+            ...contextSelectionFlags(),
             { long: "--limit", value_name: "n", description: "Maximum focus item count (default: 25)", type: "string" },
             { long: "--format", value_name: "format", description: "Output format: markdown, json, agent, or compact", type: "string" },
             { long: "--recent", value_name: "n", description: "Recent activity items in agent/compact output (default: 5)", type: "string" },
             { long: "--output", value_name: "file", description: "Write context pack to a file", type: "string" },
             { long: "--include-body", description: "Include body/description text", type: "boolean" },
-            { long: "--include-closed", description: "Include closed/canceled items in filtered packs", type: "boolean" },
-            { long: "--without-neighborhood", description: "Omit dependency/dependent neighbors", type: "boolean" },
-            { long: "--neighborhood-depth", value_name: "n", description: `Transitive neighbor hops via dependency graph (0-${MAX_NEIGHBORHOOD_DEPTH}, default: 1; 0 = none)`, type: "string" },
-            { long: "--compress", description: "Minimize output tokens (compact JSON, no blank lines)", type: "boolean" },
+            ...contextNeighborhoodFlags(),
             { long: "--include-deps", description: "Include per-item dependency info in the context pack", type: "boolean" },
             { long: "--max-items", value_name: "n", description: "Maximum total items (focus + neighbors) in the pack", type: "string" },
             { long: "--section", value_name: "section", description: "Include sections (repeatable). Markdown: summary, focus, neighborhood, neighbors, links, deps. Agent/compact: focus, blockers, next-actions, recent, links, deps, refresh", type: "string", repeatable: true },
@@ -1218,33 +1281,16 @@ function setupCommands(api) {
             const fileFocus = resolveFileFocus(options, ctx.args, ctx.repo_root ?? ctx.source_workspace_root ?? process.cwd(), ctx.pm_root, process.cwd());
             const limit = intOption(options, "limit", contextPackDefaultLimit);
             const includeBody = boolOption(options, "include-body", "includeBody");
-            const includeClosed = boolOption(options, "include-closed", "includeClosed");
-            const neighborhood = !boolOption(options, "without-neighborhood", "withoutNeighborhood");
-            const neighborhoodDepth = intOptionMin0(options, ["neighborhood-depth", "neighborhoodDepth"], 1);
-            const recentLimit = intOptionMin0(options, ["recent", "recentLimit", "recent-limit"], defaultRecentLimit);
-            const compress = boolOption(options, "compress");
-            const includeDeps = boolOption(options, "include-deps", "includeDeps");
-            const maxItems = intOptionMin0(options, ["max-items", "maxItems"], 0) || undefined;
+            const { includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems } = contextPackControls(options, defaultRecentLimit);
             const explain = boolOption(options, "explain");
             const sections = validateSections(format, [...asArray(options.section), ...asArray(options.sections)]);
             const items = fileFocus ? await readFileFocusItems(ctx.pm_root) : await readPmItems(ctx.pm_root);
             const rankOptions = await resolveSdkRankOptions(ctx);
-            const ranker = createSdkRanker(items, rankOptions);
-            // Pre-rank the corpus for neighbor relevance. Focus arrives in the final
-            // selection order, including file overlap, after buildContextPack trims.
-            let packer;
-            if (maxItems) {
-                const rankedAll = rankContextItems(items, rankOptions);
-                packer = createSdkPacker(rankedAll, rankedAll);
-            }
-            // One registry per command, so pack dependencies and rendered blockers share kind semantics.
-            const relationshipRegistry = resolveWorkspaceRelationshipKindRegistry();
+            const ranking = contextRanking(items, rankOptions, maxItems);
+            const { relationshipRegistry } = ranking;
             const pack = buildContextPack(items, {
                 fileFocus,
-                ids: selection.ids,
-                status: selection.status,
-                type: selection.type,
-                tag: selection.tag,
+                ...packSelection(selection),
                 limit,
                 includeBody,
                 includeClosed,
@@ -1252,9 +1298,7 @@ function setupCommands(api) {
                 neighborhoodDepth,
                 includeDeps,
                 maxItems,
-                ranker,
-                packer,
-                relationshipRegistry,
+                ...ranking,
             });
             if (explain) {
                 const explainReport = buildContextExplain([...pack.items, ...pack.neighbors], rankOptions);
@@ -1333,16 +1377,13 @@ function setupCommands(api) {
         description: "Omit declared answer-invariant evidence with exhaustive finite-domain proofs.",
         flags: [
             { long: "--packet", value_name: "file", description: "JSON finite decision table and source fragment dependencies", type: "string" },
-            { long: "--check", value_name: "file", description: "Revalidate saved JSON output against current source revisions", type: "string" },
+            checkPacketFlag("Revalidate saved JSON output against current source revisions"),
             { long: "--representation", value_name: "mode", description: "reduced (default) or full for measured comparison", type: "string" },
-            { long: "--format", value_name: "format", description: "toon (default) or json", type: "string" },
+            protocolFormatFlag(),
         ],
         async run(ctx) {
-            const path = stringOption(ctx.options, "packet");
-            const check = stringOption(ctx.options, "check");
-            const declared = stringOption(ctx.options, "format");
+            const { path, check, declaredFormat: declared, format } = checkedPacketOptions(ctx);
             const mode = stringOption(ctx.options, "representation");
-            const format = declared ?? (ctx.global.json ? "json" : "toon");
             if (!path || ctx.args.length || (ctx.options.check !== undefined && !check) || (ctx.options.format !== undefined && !declared) || (ctx.options.representation !== undefined && !mode) || (format !== "json" && format !== "toon") || (mode !== undefined && mode !== "full" && mode !== "reduced") || (check && mode))
                 throw new AnswerReductionError("INVALID_ARGUMENT", "Supply --packet JSON, --format json|toon and either --representation full|reduced or a nonblank --check JSON path, without positional arguments.");
             const input = readAnswerReductionJson(path);
@@ -1356,14 +1397,11 @@ function setupCommands(api) {
         description: "Plan the cheapest declared reads covering explicitly missing evidence; execute nothing.",
         flags: [
             { long: "--packet", value_name: "file", description: "JSON missing criteria, revision contracts and available read estimates", type: "string" },
-            { long: "--check", value_name: "file", description: "Validate a saved JSON plan against the current packet", type: "string" },
-            { long: "--format", value_name: "format", description: "toon (default) or json", type: "string" },
+            checkPacketFlag("Validate a saved JSON plan against the current packet"),
+            protocolFormatFlag(),
         ],
         async run(ctx) {
-            const path = stringOption(ctx.options, "packet");
-            const check = stringOption(ctx.options, "check");
-            const declaredFormat = stringOption(ctx.options, "format");
-            const format = declaredFormat ?? (ctx.global.json ? "json" : "toon");
+            const { path, check, declaredFormat, format } = checkedPacketOptions(ctx);
             if (!path || (ctx.options.check !== undefined && !check) || (ctx.options.format !== undefined && !declaredFormat) || (format !== "json" && format !== "toon") || ctx.args.length)
                 throw new NextEvidenceError("INVALID_ARGUMENT", "Supply --packet JSON, a nonblank --check path when checking, and --format json or toon, without positional arguments.");
             const packet = readNextEvidenceJson(path);
@@ -1397,14 +1435,11 @@ function setupCommands(api) {
         description: "Pack explicit criterion evidence with exact coverage lost at a byte budget.",
         flags: [
             { long: "--packet", value_name: "file", description: "JSON acceptance criteria and tracker field bindings", type: "string" },
-            { long: "--format", value_name: "format", description: "toon (default) or json", type: "string" },
-            { long: "--byte-budget", value_name: "n", description: "Complete-output UTF-8 byte ceiling (default 4000)", type: "string" },
+            protocolFormatFlag(),
+            protocolByteBudgetFlag(),
         ],
         async run(ctx) {
-            const path = stringOption(ctx.options, "packet");
-            const format = stringOption(ctx.options, "format") ?? (ctx.global.json ? "json" : "toon");
-            if (!path || (format !== "json" && format !== "toon") || ctx.args.length)
-                throw new EvidencePackingError("INVALID_ARGUMENT", "Supply --packet JSON with --format json or toon; no positional arguments are accepted.");
+            const { path, format } = evidenceCommandInput(ctx, EvidencePackingError);
             const pack = await packCriterionEvidence(readEvidencePacket(path), createFreshnessReader(ctx.pm_root, "."), {
                 format, byteBudget: Number(stringOption(ctx.options, "byte-budget", "byteBudget") ?? "4000"),
             });
@@ -1416,14 +1451,11 @@ function setupCommands(api) {
         description: "Find the smallest cited contradiction among declared packet assertions without editing sources.",
         flags: [
             { long: "--packet", value_name: "file", description: "JSON packet of cited co-current claims", type: "string" },
-            { long: "--format", value_name: "format", description: "toon (default) or json", type: "string" },
-            { long: "--byte-budget", value_name: "n", description: "Complete-output UTF-8 byte ceiling (default 4000)", type: "string" },
+            protocolFormatFlag(),
+            protocolByteBudgetFlag(),
         ],
         async run(ctx) {
-            const path = stringOption(ctx.options, "packet");
-            const format = stringOption(ctx.options, "format") ?? (ctx.global.json ? "json" : "toon");
-            if (!path || (format !== "json" && format !== "toon") || ctx.args.length)
-                throw new WitnessError("INVALID_ARGUMENT", "Supply --packet JSON with --format json or toon; no positional arguments are accepted.");
+            const { path, format } = evidenceCommandInput(ctx, WitnessError);
             const budget = Number(stringOption(ctx.options, "byte-budget", "byteBudget") ?? "4000");
             const report = checkContextWitnesses(readWitnessPacket(path));
             return renderedCommandResult(encodeWitnessReport(report, format, budget));
@@ -1488,22 +1520,12 @@ function setupCommands(api) {
         intent: "produce compact, actionable handoff context for another agent",
         examples: commandExamples()["context-handoff"].map((example) => example.command),
         flags: [
-            { long: "--session", value_name: "id", description: "Usage session id (defaults to PM_CONTEXT_SESSION or the receipt id)", type: "string" },
-            { long: "--id", value_name: "id", description: "Focus item id (repeatable or comma-separated)", type: "string", repeatable: true },
-            { long: "--ids", value_name: "ids", description: "Comma-separated focus ids (alias for repeated --id)", type: "string" },
-            { long: "--status", value_name: "status", description: "Filter focus items by status", type: "string" },
-            { long: "--state", value_name: "status", description: "Alias for --status", type: "string" },
-            { long: "--type", value_name: "type", description: "Filter focus items by type", type: "string" },
-            { long: "--kind", value_name: "type", description: "Alias for --type", type: "string" },
-            { long: "--tag", value_name: "tag", description: "Filter focus items by tag", type: "string" },
+            ...contextSelectionFlags(),
             { long: "--limit", value_name: "n", description: `Maximum focus item count (default: ${contextHandoffDefaultLimit})`, type: "string" },
             { long: "--format", value_name: "format", description: "Output format: agent, json, or compact (default: agent)", type: "string" },
             { long: "--recent", value_name: "n", description: `Recent activity items (default: ${defaultRecentLimit})`, type: "string" },
             { long: "--output", value_name: "file", description: "Write handoff output to a file", type: "string" },
-            { long: "--include-closed", description: "Include closed/canceled items in filtered packs", type: "boolean" },
-            { long: "--without-neighborhood", description: "Omit dependency/dependent neighbors", type: "boolean" },
-            { long: "--neighborhood-depth", value_name: "n", description: `Transitive neighbor hops via dependency graph (0-${MAX_NEIGHBORHOOD_DEPTH}, default: 1; 0 = none)`, type: "string" },
-            { long: "--compress", description: "Minimize output tokens (compact JSON, no blank lines)", type: "boolean" },
+            ...contextNeighborhoodFlags(),
             { long: "--include-deps", description: "Include per-item dependency info in the handoff", type: "boolean" },
             { long: "--max-items", value_name: "n", description: "Maximum total items (focus + neighbors) in the handoff", type: "string" },
             { long: "--section", value_name: "section", description: "Include only specific sections (repeatable): focus, blockers, next-actions, recent, links, deps, refresh", type: "string", repeatable: true },
@@ -1517,38 +1539,21 @@ function setupCommands(api) {
             }
             const selection = resolveSelectionOptions(options, { fallbackStatus: "in_progress" });
             const limit = intOption(options, "limit", contextHandoffDefaultLimit);
-            const includeClosed = boolOption(options, "include-closed", "includeClosed");
-            const neighborhood = !boolOption(options, "without-neighborhood", "withoutNeighborhood");
-            const neighborhoodDepth = intOptionMin0(options, ["neighborhood-depth", "neighborhoodDepth"], 1);
-            const recentLimit = intOptionMin0(options, ["recent", "recentLimit", "recent-limit"], defaultRecentLimit);
-            const compress = boolOption(options, "compress");
-            const includeDeps = boolOption(options, "include-deps", "includeDeps");
-            const maxItems = intOptionMin0(options, ["max-items", "maxItems"], 0) || undefined;
+            const { includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems } = contextPackControls(options, defaultRecentLimit);
             const sections = validateSections(format, [...asArray(options.section), ...asArray(options.sections)]);
             const items = await readPmItems(ctx.pm_root);
             const rankOptions = await resolveSdkRankOptions(ctx);
-            const ranker = createSdkRanker(items, rankOptions);
-            let packer;
-            if (maxItems) {
-                const rankedAll = rankContextItems(items, rankOptions);
-                packer = createSdkPacker(rankedAll, rankedAll);
-            }
-            // One registry per command, so pack dependencies and rendered blockers share kind semantics.
-            const relationshipRegistry = resolveWorkspaceRelationshipKindRegistry();
+            const ranking = contextRanking(items, rankOptions, maxItems);
+            const { relationshipRegistry } = ranking;
             const pack = buildContextPack(items, {
-                ids: selection.ids,
-                status: selection.status,
-                type: selection.type,
-                tag: selection.tag,
+                ...packSelection(selection),
                 limit,
                 includeClosed,
                 neighborhood,
                 neighborhoodDepth,
                 includeDeps,
                 maxItems,
-                ranker,
-                packer,
-                relationshipRegistry,
+                ...ranking,
             });
             const suggestedArgv = buildSuggestedAgentCommandArgv({
                 commandName: "context-handoff",

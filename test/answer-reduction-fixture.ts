@@ -1,8 +1,5 @@
 /** Shared deterministic routing declaration; no model inference is involved. */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import type { AnswerReduction, AnswerReductionRequest, AnswerValue } from "../answer-reduction.ts";
 
 /** Noise appears in both branches of the table, yet never changes the route. */
@@ -41,11 +38,4 @@ export function assertAnswers(packet: AnswerReduction): number {
   }
   visit(0, new Map()); assert.equal(checked, packet.combinations); return checked;
 }
-/** Hash every file in only the supplied tracker, including foreign records and runtime state. */
-export function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
-    hash.update(entry.name); hash.update(entry.isSymbolicLink() ? "link" : entry.isDirectory() ? fingerprint(join(root, entry.name)) : readFileSync(join(root, entry.name)));
-  }
-  return hash.digest("hex");
-}
+export { fingerprint } from "./support/snapshot.ts";
