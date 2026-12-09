@@ -1,8 +1,9 @@
+import { compareCoordinates as compare, plainRecord as object, denseJsonArray as dense, knownKeys as keys, protocolIdentifier as identifier, protocolErrorArgs } from "./protocol-values.ts";
 import { encodeToon } from "@unbrained/pm-cli/sdk/testing";
 /** Criterion-level packing over explicit tracker bindings; no semantic search or review. */
 import { PmCliError } from "@unbrained/pm-cli/sdk";
 import { packContextCandidates } from "@unbrained/pm-cli/sdk/query";
-import { readFreshnessJson } from "./freshness.ts";
+import { readProtocolJson } from "./freshness.ts";
 import type { FreshnessReader } from "./freshness.ts";
 
 /** A top-level authoritative tracker field, including linked tests, docs or files. */
@@ -18,7 +19,7 @@ export class EvidencePackingError extends PmCliError {
   /** Concrete action that permits retrying without editing the source tracker. */
   readonly remedy: string;
   constructor(code: EvidencePackingError["code"], remedy: string) {
-    super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+    super(...protocolErrorArgs(code, remedy));
     this.remedy = remedy;
   }
 }
@@ -49,14 +50,6 @@ export interface EvidencePack {
 }
 /** Bound both input work and output transport; the ceiling measures UTF-8 bytes, not tokens. */
 export interface EvidencePackOptions { byteBudget?: number; format?: "json" | "toon" }
-/** Treat records distinctly from arrays and null during untrusted JSON validation. */
-function object(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype; }
-/** Arrays from SDK callers must obey the same dense JSON domain as parsed files. */
-function dense(value: unknown): value is unknown[] { return Array.isArray(value) && Object.keys(value).length === value.length && Object.keys(value).every((key, i) => key === String(i)); }
-/** Coordinates are public identifiers rather than filesystem paths. */
-function identifier(value: unknown): value is string { return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value); }
-/** Refuse unknown qualifiers rather than silently changing the declared coverage contract. */
-function keys(value: Record<string, unknown>, allowed: string[]): boolean { return Object.keys(value).every((key) => allowed.includes(key)); }
 /** Validate and normalize declarations before any source read or budget selection. */
 export function parseEvidencePacket(value: unknown): EvidencePacket {
   const fail = () => new EvidencePackingError("INVALID_PACKET", "Supply 1-128 unique criteria with id, text (1-1024 characters), and evidence bindings {item,field}; use at most 512 distinct bindings in total. Remove unknown qualifiers and duplicate bindings.");
@@ -78,12 +71,9 @@ export function parseEvidencePacket(value: unknown): EvidencePacket {
   const packet = value as unknown as EvidencePacket;
   return { criteria: packet.criteria.map((row) => ({ id: row.id, text: row.text, evidence: row.evidence.map((binding) => ({ item: binding.item, field: binding.field })).sort((a, b) => compare(JSON.stringify(a), JSON.stringify(b))) })).sort((a, b) => compare(a.id, b.id)) };
 }
-/** Code-unit ordering avoids locale-dependent ordering of producer declarations. */
-function compare(a: string, b: string): number { return Number(a > b) - Number(a < b); }
 /** Reuse bounded stable JSON input handling without exposing paths in refusals. */
 export function readEvidencePacket(path: string): EvidencePacket {
-  let value: unknown;
-  try { value = readFreshnessJson(path); } catch { throw new EvidencePackingError("INPUT_UNAVAILABLE", "Provide a stable readable regular UTF-8 JSON packet no larger than 262144 bytes."); }
+  const value = readProtocolJson(path, () => new EvidencePackingError("INPUT_UNAVAILABLE", "Provide a stable readable regular UTF-8 JSON packet no larger than 262144 bytes."));
   return parseEvidencePacket(value);
 }
 /** Render exact compact JSON or TOON tables; nested source values stay lossless JSON strings. */

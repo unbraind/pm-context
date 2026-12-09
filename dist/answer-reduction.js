@@ -1,4 +1,5 @@
 /** Exhaustive answer-preserving reduction over an explicitly declared finite task. */
+import { protocolIdentifier as id, protocolErrorArgs } from "./protocol-values.js";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual, types } from "node:util";
 import { encodeToon as encode } from "@unbrained/pm-cli/sdk/testing";
@@ -12,7 +13,7 @@ export class AnswerReductionError extends PmCliError {
     /** Corrective action available alongside the host next_steps field. */
     remedy;
     constructor(code, remedy) {
-        super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+        super(...protocolErrorArgs(code, remedy));
         this.remedy = remedy;
     }
 }
@@ -31,8 +32,6 @@ function keys(value, allowed) {
 function dense(value, maximum) {
     return !types.isProxy(value) && Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype && value.length <= maximum && Reflect.ownKeys(value).length === value.length + 1 && Array.from({ length: value.length }, (_, i) => Object.getOwnPropertyDescriptor(value, i)).every((entry) => entry !== undefined && "value" in entry && entry.enumerable);
 }
-/** Coordinates are opaque identifiers; prototype-like names are safe Map keys. */
-function id(value) { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value); }
 /** Text preserves whitespace exactly; only empty/blank declarations are refused. */
 function label(value) { return typeof value === "string" && value.length <= 256 && value.trim().length > 0; }
 /** Scalar domains avoid arithmetic and preserve distinctions between strings and numbers. */

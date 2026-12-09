@@ -1,11 +1,12 @@
+import { scratchTracker, tempDirectory } from "./support/tracker.ts";
+import { assertCliPacketFormats, protocolRefusal as code, installBuiltExtension, protocolHarness, noGitCommand } from "./support/protocol.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import test from "node:test";
-import { create, init, isPmCliExpectedError, update } from "@unbrained/pm-cli/sdk";
-import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { create, update } from "@unbrained/pm-cli/sdk";
+import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { createSharedEvidenceReader } from "../index.ts";
 import builtExtension from "../dist/index.js";
 import * as api from "../answer-reduction.ts";
@@ -14,13 +15,10 @@ import { assertAnswers, fingerprint, routingRequest } from "./answer-reduction-f
 
 process.env.GIT_CEILING_DIRECTORIES = tmpdir();
 
-/** Refusals must expose stable categories and concrete remedies through the host contract. */
-function code(expected: string) { return (error: unknown) => isPmCliExpectedError(error) && error.code === expected && error.exitCode === 2 && "remedy" in error && typeof error.remedy === "string" && error.remedy.length > 0; }
 /** Native tracker fixture with explicit scope clearing and no enclosing git repository. */
-async function tracker() {
-  const root = mkdtempSync(join(tmpdir(), "answer-reduction-"));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("answer", { defaults: true, author: "fixture", agentGuidance: "skip" }, client);
+async function tracker(t: TestContext) {
+  const root = tempDirectory(t, "answer-reduction-");
+  const client = await scratchTracker(root, "answer", "fixture");
   const { item } = await create({ title: "Route café 📚", description: "Original\r\nparagraph \"quoted\". ".repeat(400), author: "fixture", unset: ["parent", "goal", "objective", "sprint", "release", "assignee"], clearDeps: true }, client);
   return { root, client, item, read: createSharedEvidenceReader(client.pmRoot) };
 }
@@ -34,7 +32,7 @@ function roundtrip(packet: api.AnswerReduction) {
 }
 
 test("exhaustive routing reduction keeps every answer, with at least half the bytes including proofs", async (t) => {
-  const { root, client, item, read } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { client, item, read } = await tracker(t);
   const before = fingerprint(client.pmRoot); const request = routingRequest(item.id);
   request.fragments.push({ id: "mixed", item: item.id, field: "title", variables: ["urgent", "background"] });
   for (const implementation of [api, built]) {
@@ -59,7 +57,7 @@ test("exhaustive routing reduction keeps every answer, with at least half the by
 });
 
 test("interactions, first-match rules, exact scalar boundaries, empty domains and unknown predicates", async (t) => {
-  const { root, item, read } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { item, read } = await tracker(t);
   const input = routingRequest(item.id);
   input.rules[1]!.answer = "different";
   const interacting = await api.reduceAnswerContext(input, read); assertAnswers(interacting);
@@ -108,7 +106,7 @@ test("strict request schema refuses sparse, exotic, nonfinite and oversized inpu
 });
 
 test("one bad source remains unknown without discarding healthy fragments or fabricating proofs", async (t) => {
-  const { root, item, read } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { item, read } = await tracker(t);
   const input = routingRequest(item.id);
   input.fragments[0]!.field = "missing_native_field";
   const missing = await api.reduceAnswerContext(input, read); roundtrip(missing);
@@ -126,7 +124,7 @@ test("one bad source remains unknown without discarding healthy fragments or fab
 });
 
 test("producer-derived validation rejects tampered proofs, source encodings and extreme emitted numbers", async (t) => {
-  const { root, item, read } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { item, read } = await tracker(t);
   const packet = await api.reduceAnswerContext(routingRequest(item.id), read);
   const invalid: unknown[] = [null, [], {}, { ...packet, extra: true }, { ...packet, representation: "other" }, { ...packet, contract: {} }, { ...packet, fragments: [] }, { ...packet, fragments: new Array(2) },
     { ...packet, proofs: [] }, { ...packet, relevant_variables: [] }, { ...packet, routing: [{ inputs: [false], answer: "wrong" }] },
@@ -144,24 +142,21 @@ test("producer-derived validation rejects tampered proofs, source encodings and 
 });
 
 test("compiled CLI and SDK work with no Git and actionable guards, file errors and stale checks", async (t) => {
-  const { root, client, item, read } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { root, client, item, read } = await tracker(t);
   const request = routingRequest(item.id); const path = join(root, "request.json"); const saved = join(root, "saved.json");
   writeFileSync(path, JSON.stringify(request)); writeFileSync(saved, api.encodeAnswerReduction(await api.reduceAnswerContext(request, read), "json"));
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] }); t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     for (const options of [{}, { packet: " " }, { packet: path, check: " " }, { packet: path, format: " " }, { packet: path, representation: " " }, { packet: path, format: "yaml" }, { packet: path, representation: "other" }, { packet: path, check: saved, representation: "full" }]) await assert.rejects(harness.runCommand({ command: "context-reduce", pmRoot: client.pmRoot, options }), code("INVALID_ARGUMENT"));
     await assert.rejects(harness.runCommand({ command: "context-reduce", pmRoot: client.pmRoot, options: { packet: path }, args: ["extra"] }), code("INVALID_ARGUMENT"));
     for (const options of [{ packet: path }, { packet: path, format: "toon" }, { packet: path, representation: "full" }, { packet: path, check: saved }]) for (const global of [{ json: true }, { json: false }]) {
       const result = await harness.runCommand({ command: "context-reduce", pmRoot: client.pmRoot, options, global }); assert.equal(result.errorMessage, undefined);
     }
   }
-  const packageRoot = resolve(import.meta.dirname, ".."); const installed = join(client.pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json")); cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true }); symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
-  const noGit = join(root, "no-git"); mkdirSync(noGit); const before = fingerprint(client.pmRoot);
-  for (const format of ["json", "toon"] as const) {
-    const result = spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-reduce", "--packet", path, "--format", format], { cwd: root, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PM_|TOKEN|SECRET|PASSWORD|CREDENTIAL|API.?KEY|NPM_MEDIA_SERVER/i.test(key))), PM_PATH: client.pmRoot, PM_AUTHOR: "fixture", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() } });
-    assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout, api.encodeAnswerReduction(await api.reduceAnswerContext(request, read), format));
-  }
+  installBuiltExtension(client.pmRoot);
+  const run = noGitCommand(root, client.pmRoot, "fixture", "context-reduce", true);
+  const before = fingerprint(client.pmRoot);
+  await assertCliPacketFormats(run, path, async (format) => api.encodeAnswerReduction(await api.reduceAnswerContext(request, read), format));
   assert.equal(fingerprint(client.pmRoot), before);
   for (const contents of ["invalid", Buffer.from([0xff])]) { writeFileSync(path, contents); assert.throws(() => api.readAnswerReductionJson(path), code("INPUT_UNAVAILABLE")); }
   assert.throws(() => api.readAnswerReductionJson(root), code("INPUT_UNAVAILABLE"));

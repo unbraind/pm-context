@@ -26,6 +26,13 @@ function run(command: string, args: string[], cwd = root, extra: Record<string, 
   const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 180000, env: { ...environment, ...extra } });
   assert.equal(result.status, 0, `${command} failed: ${result.stderr}`); return result.stdout;
 }
+/** Generate the same packed SDK entrypoint for ordinary and exact-format checks. */
+function sdkConsumer(directory: string, format?: "json"): string {
+  const consume = join(directory, "consume.mjs");
+  writeFileSync(consume, `import {readFileSync} from 'node:fs'; import {packSharedEvidence,createSharedEvidenceReader,encodeSharedEvidence} from './dist/index.js'; const input=JSON.parse(readFileSync(process.argv[2],'utf8')); process.stdout.write(encodeSharedEvidence(await packSharedEvidence(input,createSharedEvidenceReader(process.argv[3])),${format ? JSON.stringify(format) : "input.format"}));`);
+  return consume;
+}
+
 try {
   const project = join(root, "local"); mkdirSync(project);
   process.stderr.write("Installing project-local host\n");
@@ -65,8 +72,7 @@ try {
     const result = JSON.parse(output); assert.equal(result.bindings.length, 20); assert.equal(result.fragments.length, 1);
     assert.equal(JSON.parse(result.fragments[0].value_json), item.description); results.push(mode.name);
     if (!["npx", "bunx"].includes(mode.name)) {
-      const consume = join(mode.directory, "consume.mjs");
-      writeFileSync(consume, `import {readFileSync} from 'node:fs'; import {packSharedEvidence,createSharedEvidenceReader,encodeSharedEvidence} from './dist/index.js'; const input=JSON.parse(readFileSync(process.argv[2],'utf8')); process.stdout.write(encodeSharedEvidence(await packSharedEvidence(input,createSharedEvidenceReader(process.argv[3])),'json'));`);
+      const consume = sdkConsumer(mode.directory, "json");
       const sdk = JSON.parse(run(process.execPath, [consume, packet, client.pmRoot])); assert.deepEqual(sdk, result); results.push(`${mode.name}-sdk`);
     }
     for (const format of ["json", "toon"] as const) {
@@ -77,8 +83,7 @@ try {
       const exact = run(mode.command, [...mode.args, "context-evidence-shared", "--packet", packet, "--format", format], mode.cwd, { PM_PATH: client.pmRoot, PM_AUTHOR: "fixture" });
       assert.equal(Buffer.byteLength(exact), 512); results.push(`${mode.name}-exact-${format}`);
       if (!["npx", "bunx"].includes(mode.name)) {
-        const consume = join(mode.directory, "consume.mjs");
-        writeFileSync(consume, `import {readFileSync} from 'node:fs'; import {packSharedEvidence,createSharedEvidenceReader,encodeSharedEvidence} from './dist/index.js'; const input=JSON.parse(readFileSync(process.argv[2],'utf8')); process.stdout.write(encodeSharedEvidence(await packSharedEvidence(input,createSharedEvidenceReader(process.argv[3])),input.format));`);
+        const consume = sdkConsumer(mode.directory);
         for (const runtime of [process.execPath, "bun"]) assert.equal(run(runtime, [consume, packet, client.pmRoot]), exact);
         results.push(`${mode.name}-sdk-node-${format}`, `${mode.name}-sdk-bun-${format}`);
       }
@@ -92,8 +97,7 @@ try {
       assert.equal((representation === "expanded" ? pack.evidence : pack.bindings).length, 20);
       results.push(`${mode.name}-references-${representation}-${format}`);
       if (!["npx", "bunx"].includes(mode.name)) {
-        const consume = join(mode.directory, "consume.mjs");
-        writeFileSync(consume, `import {readFileSync} from 'node:fs'; import {packSharedEvidence,createSharedEvidenceReader,encodeSharedEvidence} from './dist/index.js'; const input=JSON.parse(readFileSync(process.argv[2],'utf8')); process.stdout.write(encodeSharedEvidence(await packSharedEvidence(input,createSharedEvidenceReader(process.argv[3])),input.format));`);
+        const consume = sdkConsumer(mode.directory);
         for (const runtime of [process.execPath, "bun"]) {
           const sdk = decode(run(runtime, [consume, packet, client.pmRoot])); assertSharedReferenceClosure(sdk); assert.deepEqual(sdk, pack);
           results.push(`${mode.name}-references-sdk-${runtime === "bun" ? "bun" : "node"}-${representation}-${format}`);

@@ -77,6 +77,8 @@ export declare function encodeFreshness(result: FreshnessResult | FreshnessManif
 export declare function readFreshnessFile(path: string, limit?: number): Buffer;
 /** Decode a bounded input without exposing parser excerpts or local paths. */
 export declare function readFreshnessJson(path: string): unknown;
+/** Reuse the bounded JSON reader while keeping each protocol's own path-free refusal. */
+export declare function readProtocolJson(path: string, unavailable: () => Error): unknown;
 /** Stateless authoritative SDK reads; reusing an adapter never reuses an earlier source value. */
 export declare function createFreshnessReader(pmRoot: string, evidenceRoot: string): FreshnessReader;
 //# sourceMappingURL=freshness.d.ts.map

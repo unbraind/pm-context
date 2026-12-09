@@ -27,9 +27,8 @@ export type { ClaimCitation, ContextClaim, ContextWitness, WitnessPacket, Witnes
 export { createFreshnessReader, encodeFreshness, FRESHNESS_LIMITS, FreshnessError, parseFreshnessPacket, readFreshnessFile, readFreshnessJson, recordFreshness, resumeFreshness } from "./freshness.ts";
 export type { FreshnessManifest, FreshnessPacket, FreshnessReader, FreshnessResult, FreshnessSection, FreshnessSource } from "./freshness.ts";
 import type { FileFocus } from "./file-focus.ts";
-import type { ExtensionApi, RuntimeStatusRegistry, RelationshipKindRegistry } from "@unbrained/pm-cli/sdk";
+import type { ExtensionApi, RuntimeStatusRegistry, RelationshipKindRegistry, PmCompleteListResult } from "@unbrained/pm-cli/sdk";
 import { listAllComplete } from "@unbrained/pm-cli/sdk/core";
-import type { PmCompleteListResult } from "@unbrained/pm-cli/sdk";
 import type { ContextRelevanceReport } from "@unbrained/pm-cli/sdk/query";
 /** Stable failure categories reported by context command handlers. */
 export declare const EXIT_CODE: {

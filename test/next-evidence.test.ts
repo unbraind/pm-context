@@ -1,18 +1,33 @@
+import { tempDirectory, initTestTracker } from "./support/tracker.ts";
+import { assertCliPacketFormats, protocolRefusal as code, installBuiltExtension, protocolHarness, noGitCommand } from "./support/protocol.ts";
+import { fingerprint } from "./support/snapshot.ts";
 import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import test from "node:test";
-import { decodePmTableRows } from "@unbrained/pm-cli/sdk";
-import { init, isPmCliExpectedError, PmClient } from "@unbrained/pm-cli/sdk";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { decodePmTableRows, init, PmClient } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { createFreshnessReader, encodeNextEvidencePlan, parseNextEvidencePacket, planNextEvidence, readNextEvidenceJson, validateNextEvidencePlan } from "../index.ts";
 import type { NextEvidencePacket, NextEvidencePlan } from "../index.ts";
 import builtExtension from "../dist/index.js";
 import * as builtPlanner from "../dist/next-evidence.js";
+
+/** Initialize the same real acquisition tracker for SDK and CLI parity cases. */
+async function acquisitionTracker(t: TestContext, prefix: string) {
+  const root = tempDirectory(t, prefix);
+  const { path: pmRoot } = await initTestTracker(root, "acquisition", "fixture-agent");
+  return { root, pmRoot };
+}
+
+/** All acquisition entry points must reject the same invalid declaration. */
+function assertInvalidPacket(planner: Pick<typeof builtPlanner, "parseNextEvidencePacket" | "planNextEvidence" | "validateNextEvidencePlan">, saved: NextEvidencePlan, invalid: unknown): void {
+  assert.throws(() => planner.parseNextEvidencePacket(invalid), code("INVALID_PACKET"));
+  assert.throws(() => planner.planNextEvidence(invalid as NextEvidencePacket), code("INVALID_PACKET"));
+  assert.throws(() => planner.validateNextEvidencePlan(saved, invalid), code("INVALID_PACKET"));
+}
 
 /** Three overlapping alternatives expose the difference between greedy ranking and exact cover. */
 function packet(): NextEvidencePacket {
@@ -21,16 +36,6 @@ function packet(): NextEvidencePacket {
     { id: "bc", source: "tracker", revision: "r1", covers: ["B", "C"], estimated_tokens: 20, estimated_tool_calls: 1 },
     { id: "all", source: "tracker", revision: "r1", covers: ["A", "B", "C"], estimated_tokens: 45, estimated_tool_calls: 1 },
   ] };
-}
-/** Expected errors carry safe actionable host-compatible metadata. */
-function code(expected: string) { return (error: unknown) => isPmCliExpectedError(error) && error.code === expected && error.exitCode === 2 && "remedy" in error && typeof error.remedy === "string" && error.remedy.length > 0; }
-/** Observe every tracker file, including records belonging to foreign writers. */
-function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
-    hash.update(entry.name); hash.update(entry.isSymbolicLink() ? "link" : entry.isDirectory() ? fingerprint(join(root, entry.name)) : readFileSync(join(root, entry.name)));
-  }
-  return hash.digest("hex");
 }
 
 test("exact cover beats greedy selection; deterministic marginal ranking, cost units and uncovered criteria", () => {
@@ -70,6 +75,14 @@ test("strict bounded declarations refuse malformed inputs without truncation or 
   assert.deepEqual(parseNextEvidencePacket(exact).reads[0]!.covers, ["A", "B"]);
 });
 
+/** Construct an actual missing own property rather than an undefined element. */
+function withMiddleHole<T>(first: T, last: T): T[] {
+  const values = new Array<T>(3);
+  values[0] = first;
+  values[2] = last;
+  return values;
+}
+
 test("dense packet schema rejects holes at every location through source and compiled SDK boundaries", () => {
   const input = packet();
   const inherited = new Array<string>(1);
@@ -78,17 +91,15 @@ test("dense packet schema rejects holes at every location through source and com
     const saved = planner.planNextEvidence(input);
     for (const invalid of [
       { ...input, missing: new Array(1) },
-      { ...input, missing: ["A", , "C"] },
+      { ...input, missing: withMiddleHole("A", "C") },
       { ...input, missing: inherited },
       { ...input, reads: new Array(1) },
-      { ...input, reads: [input.reads[0], , input.reads[2]] },
+      { ...input, reads: withMiddleHole(input.reads[0], input.reads[2]) },
       { ...input, reads: [{ ...input.reads[0], covers: new Array(1) }] },
-      { ...input, reads: [{ ...input.reads[0], covers: ["A", , "C"] }] },
+      { ...input, reads: [{ ...input.reads[0], covers: withMiddleHole("A", "C") }] },
       { ...input, reads: [{ ...input.reads[0], covers: inherited }] },
     ]) {
-      assert.throws(() => planner.parseNextEvidencePacket(invalid), code("INVALID_PACKET"));
-      assert.throws(() => planner.planNextEvidence(invalid), code("INVALID_PACKET"));
-      assert.throws(() => planner.validateNextEvidencePlan(saved, invalid), code("INVALID_PACKET"));
+      assertInvalidPacket(planner, saved, invalid);
     }
   }
 });
@@ -151,9 +162,7 @@ test(`${testDepth(500)} seeded boundary mutations refuse sparse and extreme pack
       invalid.reads[0]![field] = [NaN, Infinity, -Infinity, Number.MAX_VALUE, Number.MIN_VALUE, -1][random(6)]!;
     }
     for (const planner of [{ parseNextEvidencePacket, planNextEvidence, validateNextEvidencePlan }, builtPlanner]) {
-      assert.throws(() => planner.parseNextEvidencePacket(invalid), code("INVALID_PACKET"));
-      assert.throws(() => planner.planNextEvidence(invalid), code("INVALID_PACKET"));
-      assert.throws(() => planner.validateNextEvidencePlan(saved, invalid), code("INVALID_PACKET"));
+      assertInvalidPacket(planner, saved, invalid);
       assert.deepEqual(planner.validateNextEvidencePlan(saved, input), saved);
     }
   }
@@ -167,7 +176,7 @@ test("supplied unusable CLI guards refuse before packet access instead of silent
   writeFileSync(path, JSON.stringify(input)); writeFileSync(saved, JSON.stringify(planNextEvidence(input)));
   const before = fingerprint(pmRoot);
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] }); t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     for (const field of ["check", "format"]) {
       // GH-1665 coerces check:false/0 into filename strings; blank strings remain unusable guards.
       const values = field === "check" ? ["", " \r\n ", "\t", "\u00a0", null] : ["", " \r\n ", false, 0, null];
@@ -300,9 +309,7 @@ function reference(input: NextEvidencePacket) {
 }
 
 test(`${testDepth(500)} seeded operation sequences: replay, whitespace, revisions and serialization preserve optimal plans and SDK-read tracker state`, async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "next-evidence-model-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  await init("acquisition", { defaults: true, author: "fixture-agent", agentGuidance: "skip" }, { cwd: root, pmRoot });
+  const { root, pmRoot } = await acquisitionTracker(t, "next-evidence-model-");
   const client = new PmClient({ cwd: root, pmRoot, author: "fixture-agent" });
   const parent = (await client.create({ title: "Parent" })).item;
   const child = (await client.create({ title: " Title \r\n ", description: " Description \r\n ", body: " Body\r\n ", parent: parent.id, tags: "test", acceptanceCriteria: "explicit" })).item;
@@ -337,25 +344,20 @@ test(`${testDepth(500)} seeded operation sequences: replay, whitespace, revision
 });
 
 test("installed CLI and SDK work without Git, write nothing, and revalidate saved plans with typed remedies", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "next-evidence-cli-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); await init("acquisition", { defaults: true, author: "fixture-agent", agentGuidance: "skip" }, { cwd: root, pmRoot });
-  const packageRoot = resolve(import.meta.dirname, ".."); const installed = join(pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json")); cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true }); symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  const { root, pmRoot } = await acquisitionTracker(t, "next-evidence-cli-");
+  installBuiltExtension(pmRoot);
   const path = join(root, "packet.json"); const saved = join(root, "plan.json"); const input = packet(); writeFileSync(path, JSON.stringify(input)); writeFileSync(saved, encodeNextEvidencePlan(planNextEvidence(input), "json"));
   assert.throws(() => readNextEvidenceJson(join(root, "absent")), code("INPUT_UNAVAILABLE"));
   const bad = join(root, "bad.json"); writeFileSync(bad, "bad"); assert.throws(() => readNextEvidenceJson(bad), code("INPUT_UNAVAILABLE"));
-  const noGit = join(root, "no-git"); mkdirSync(noGit);
   const before = fingerprint(pmRoot);
-  const run = (args: string[]) => spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-next-evidence", ...args], { cwd: root, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), PM_PATH: pmRoot, PM_AUTHOR: "fixture-agent", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() } });
-  for (const format of ["json", "toon"] as const) {
-    const result = run(["--packet", path, "--format", format]); assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout, encodeNextEvidencePlan(planNextEvidence(input), format));
-  }
+  const run = noGitCommand(root, pmRoot, "fixture-agent", "context-next-evidence");
+  await assertCliPacketFormats(run, path, (format) => encodeNextEvidencePlan(planNextEvidence(input), format));
   const checked = run(["--packet", path, "--check", saved, "--json"]); assert.equal(checked.status, 0, checked.stderr); assert.equal(JSON.parse(checked.stdout).cost, 55);
   for (const args of [[], ["--packet", path, "--format", "bad"], ["--packet", path, "extra"]]) {
     const result = run([...args, "--json"]); assert.equal(result.status, 2); const error = JSON.parse(result.stderr); assert.equal(error.code, "INVALID_ARGUMENT"); assert.ok(error.next_steps.length); assert.ok(!JSON.stringify({ detail: error.detail, next_steps: error.next_steps }).includes(root));
   }
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] }); t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     for (const options of [{ packet: path }, { packet: path, format: "json", check: saved }]) {
       const result = await harness.runCommand({ command: "context-next-evidence", pmRoot, options, global: {} }); assert.equal(result.errorMessage, undefined);
     }

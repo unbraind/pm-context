@@ -1,7 +1,8 @@
+import { protocolHarness, installBuiltExtension as installBuiltFixture } from "./support/protocol.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -53,11 +54,7 @@ async function fixture(t: TestContext, trackerPath = ".agents/pm", rootSuffix = 
   const client = { cwd: root, pmRoot: initialized.path };
   const one = await create({ id: "one", title: "First file", status: "in_progress", file: ["path=src/one.ts"], author: "integration-test" }, client);
   const two = await create({ id: "two", title: "Second file", status: "open", file: ["path=src/two.ts"], author: "integration-test" }, client);
-  const installed = join(initialized.path, "extensions", "pm-context");
-  mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  installBuiltFixture(initialized.path);
   // Initialize through the real SDK before renaming: its Git setup also trims roots.
   if (rootSuffix) {
     renameSync(root, `${root}${rootSuffix}`);
@@ -106,16 +103,21 @@ test("trailing-whitespace roots work through the installed CLI with changed and 
   assert.deepEqual(snapshot(f.pmRoot), before);
 });
 
+/** Rank a file-focused corpus while limiting the returned pack to one item. */
+function cappedFilePack(items: Parameters<typeof buildContextPack>[0], corpus: Parameters<typeof createSdkPacker>[0], files: string[]) {
+  return buildContextPack(items, {
+    fileFocus: { root: "/repo", files, refresh: "" },
+    neighborhood: false, maxItems: 1, packer: createSdkPacker(corpus, corpus),
+  });
+}
+
 test("equal-cost capped packing preserves highest overlap despite opposite corpus ranks", () => {
   const best = { id: "focus-best-000", title: "X".repeat(100), type: "Task", status: "open", priority: 4, files: ["src"] };
   const next = Array.from({ length: 8 }, (_, index) => ({
     ...best, id: `focus-next-00${index}`, priority: 0, files: ["src/a.ts"],
   }));
   const corpusOrder = [...next, best];
-  const pack = buildContextPack([best, ...next], {
-    fileFocus: { root: "/repo", files: ["src/a.ts", "src/b.ts"], refresh: "" },
-    neighborhood: false, maxItems: 1, packer: createSdkPacker(corpusOrder, corpusOrder),
-  });
+  const pack = cappedFilePack([best, ...next], corpusOrder, ["src/a.ts", "src/b.ts"]);
   assert.deepEqual(pack.items.map((item) => item.id), [best.id]);
 });
 
@@ -128,10 +130,7 @@ test("equal-cost capped packing resolves overlap ties by lifecycle, priority, th
       ...best, id: `focus-next-00${index}`, status: nextStatus, priority: nextPriority,
     })).reverse();
     const corpusOrder = [...next, best];
-    const pack = buildContextPack(corpusOrder, {
-      fileFocus: { root: "/repo", files: ["src/a.ts"], refresh: "" },
-      neighborhood: false, maxItems: 1, packer: createSdkPacker(corpusOrder, corpusOrder),
-    });
+    const pack = cappedFilePack(corpusOrder, corpusOrder, ["src/a.ts"]);
     assert.deepEqual(pack.items.map((item) => item.id), [best.id]);
   }
 });
@@ -141,11 +140,7 @@ test("capped tracker-only packs work without git and file focus reports its requ
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const initialized = await init("focus", { defaults: true, author: "integration-test", agentGuidance: "skip" }, { cwd: root, pmRoot: join(root, ".agents/pm") });
   const item = await create({ id: "one", title: "Portable work", author: "integration-test" }, { cwd: root, pmRoot: initialized.path });
-  const installed = join(initialized.path, "extensions", "pm-context");
-  mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  installBuiltFixture(initialized.path);
   const emptyPath = join(root, "empty-bin");
   mkdirSync(emptyPath);
   const run = (...args: string[]) => spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-pack", ...args], {
@@ -180,11 +175,16 @@ test("equal-cost capped packing keeps highest overlap through installed CLI and 
   assert.deepEqual(explained.entries[0]!.matched_files, pack.items[0]!.matched_files);
 });
 
+/** Stage and commit the same fixture edit under the scenario's own commit message. */
+function commitBranchEdit(root: string, message: string): void {
+  writeFileSync(join(root, "src/one.ts"), "branch edit\n");
+  git(root, "add", "src/one.ts");
+  git(root, "commit", "-m", message);
+}
+
 test("changed uses committed branch edits, index, worktree and untracked paths without writing the tracker", async (t) => {
   const f = await fixture(t);
-  writeFileSync(join(f.root, "src/one.ts"), "branch edit\n");
-  git(f.root, "add", "src/one.ts");
-  git(f.root, "commit", "-m", "Branch edit");
+  commitBranchEdit(f.root, "Branch edit");
   writeFileSync(join(f.root, "src/two.ts"), "staged\n");
   git(f.root, "add", "src/two.ts");
   writeFileSync(join(f.root, "src/two.ts"), "unstaged\n");
@@ -331,8 +331,7 @@ test("empty focus stays empty and ranking uses status, priority and deterministi
 
 test("command uses source workspace and cwd fallbacks with file selectors", async (t) => {
   const f = await fixture(t);
-  const harness = await createExtensionTestHarness(extension, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-  t.after(() => harness.deactivate());
+  const harness = await protocolHarness(t, extension);
   const handler = harness.activation.commands.handlers.find((entry) => entry.command === "context-pack");
   assert.ok(handler);
   assert.equal(resolveFileFocus({ changed: false }, [], f.root, f.pmRoot), undefined);
@@ -394,9 +393,7 @@ test("read-only SDK enumeration supports markdown, skips non-items and fails clo
 
 test("merge-base excludes base-only commits and retains staged reversions absent from the net diff", async (t) => {
   const f = await fixture(t);
-  writeFileSync(join(f.root, "src/one.ts"), "branch edit\n");
-  git(f.root, "add", "src/one.ts");
-  git(f.root, "commit", "-m", "Feature");
+  commitBranchEdit(f.root, "Feature");
   git(f.root, "switch", "main");
   writeFileSync(join(f.root, "base-only.ts"), "base only\n");
   git(f.root, "add", "base-only.ts");

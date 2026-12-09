@@ -1,14 +1,16 @@
+import { assertNativeBinding, assertCliRefusal, protocolRefusal as code, installBuiltExtension, protocolHarness, noGitCommand } from "./support/protocol.ts";
+import { modelPeer, baselineCollections, xorshift, nativeState as state } from "./support/native-model.ts";
+import { scratchTracker } from "./support/tracker.ts";
+import { fingerprint as fingerprintTree } from "./support/snapshot.ts";
 import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import test from "node:test";
-import { create, get, init, isPmCliExpectedError, isReadOutputSessionReference, readSettings, resolveRuntimeStatusRegistry, schemaAddStatus, update } from "@unbrained/pm-cli/sdk";
-import type { PmClientOptions, PmReadOutputSessionState } from "@unbrained/pm-cli/sdk";
-import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { isPmCliExpectedError, create, isReadOutputSessionReference, readSettings, resolveRuntimeStatusRegistry, schemaAddStatus, update } from "@unbrained/pm-cli/sdk";
+import type { PmReadOutputSessionState } from "@unbrained/pm-cli/sdk";
+import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { buildPhaseContext, encodePhaseContext, parsePhaseContextRequest, readPhaseContextJson, TASK_PHASES } from "../index.ts";
 import type { PhaseContextPacket, PhaseContextRequest, TaskPhase } from "../index.ts";
 import builtExtension from "../dist/index.js";
@@ -17,25 +19,20 @@ import builtExtension from "../dist/index.js";
 function request(id = "fixture-task"): PhaseContextRequest {
   return { phase: "investigation", items: [id], contracts: { investigation: ["title", "description"], implementation: ["title", "body"], review: ["title", "acceptance_criteria"], handoff: ["title", "status"] } };
 }
-/** Each refusal carries a stable code and a concrete host-compatible remedy. */
-function code(expected: string) { return (error: unknown) => isPmCliExpectedError(error) && error.code === expected && error.exitCode === 2 && "remedy" in error && typeof error.remedy === "string" && error.remedy.length > 0; }
-/** Hash the complete tracker tree, including runtime, to detect accidental writes. */
-function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    hash.update(entry.name);
-    hash.update(entry.isSymbolicLink() ? readlinkSync(join(root, entry.name)) : entry.isDirectory() ? fingerprint(join(root, entry.name)) : readFileSync(join(root, entry.name)));
-  }
-  return hash.digest("hex");
-}
 /** Test fixtures are plain directories, never repositories or SDK mocks. */
 async function tracker() {
   const root = mkdtempSync(join(tmpdir(), "task-phase-"));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("phase", { defaults: true, agentGuidance: "skip", author: "fixture" }, client);
+  const client = await scratchTracker(root, "phase", "fixture");
   const { item } = await create({ title: "Quoted \"task\", café 📚", description: "  Original\r\nquestion  ", body: "  body\r\nparagraph\n", acceptanceCriteria: "Checks preserved", author: "fixture" }, client);
   return { root, client, item };
 }
+/** Stage a real phase request for both source and compiled handler tests. */
+async function phaseHandlerFixture(t: TestContext) {
+  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "phase.json"); writeFileSync(path, JSON.stringify(request(item.id)));
+  return { root, client, item, path };
+}
+
 /** Compare both agent transports to the typed result, including exact inclusive size. */
 function roundtrip(packet: PhaseContextPacket) {
   const encoded = encodePhaseContext(packet);
@@ -77,16 +74,14 @@ test("one strict request schema rejects sparse arrays, nonfinite numbers, unknow
 test("four real SDK phase fixtures preserve every mandatory field or refuse, with executable restoration and no writes", async (t) => {
   const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
   const original = await state(client, item.id);
-  const before = fingerprint(client.pmRoot);
+  const before = fingerprintTree(client.pmRoot, readlinkSync, true);
   for (const phase of TASK_PHASES) for (const format of ["json", "toon"] as const) {
     const input = { ...request(item.id), phase, format, byte_budget: 16000 };
     const packet = await buildPhaseContext(input, client.pmRoot); roundtrip(packet);
     assert.deepEqual(packet.mandatory_fields, input.contracts[phase].slice().sort());
     assert.equal(packet.bindings.length, input.contracts[phase].length);
     for (const binding of packet.bindings) {
-      const fact = packet.facts.find((row) => row.id === binding.fact)!;
-      assert.ok("value_json" in fact);
-      assert.deepEqual(JSON.parse(fact.value_json), original[binding.field]);
+      assertNativeBinding(packet, binding, original);
       assert.ok(binding.mandatory);
     }
     assert.equal(packet.bindings.some((row) => row.field === "tags"), false);
@@ -102,7 +97,7 @@ test("four real SDK phase fixtures preserve every mandatory field or refuse, wit
   assert.deepEqual(switched.changes.map(({ field, change }) => [field, change]), [["body", "added"], ["description", "removed"], ["title", "retained"]]);
   assert.match(switched.changes[1]!.reason, /investigation; optional in implementation/);
   assert.ok(switched.bindings.find((row) => row.field === "description" && !row.mandatory), "removed mandatory requirement can still be explicitly restored");
-  assert.equal(fingerprint(client.pmRoot), before);
+  assert.equal(fingerprintTree(client.pmRoot, readlinkSync, true), before);
   await assert.rejects(buildPhaseContext(request("phase-absent"), client.pmRoot), code("SOURCE_UNAVAILABLE"));
   writeFileSync(join(client.pmRoot, "settings.json"), "invalid");
   await assert.rejects(buildPhaseContext(request(item.id), client.pmRoot), code("SOURCE_UNAVAILABLE"));
@@ -168,7 +163,7 @@ test("independent concurrent readers preserve foreign records and all configured
     await schemaAddStatus(status, { role: roles[i], author: "fixture" }, client);
     await update(item.id, { status, closeReason: "Fixture terminal transition", force: true, author: "fixture" }, client);
     const current = await state(client, item.id, ["status", "title"]);
-    const before = fingerprint(client.pmRoot);
+    const before = fingerprintTree(client.pmRoot, readlinkSync, true);
     const input = { ...request(item.id), phase: "handoff" as const };
     const packets = await Promise.all(Array.from({ length: 8 }, (_, j) => buildPhaseContext({ ...input, session: { version: 1, id: `reader-${j}`, token_budget: 50000, spent_tokens: 0, seen_item_ids: [] } }, client.pmRoot)));
     for (const packet of packets) {
@@ -176,7 +171,7 @@ test("independent concurrent readers preserve foreign records and all configured
       const fact = packet.facts.find((row) => row.id === binding.fact)!; assert.ok("value_json" in fact);
       assert.equal(JSON.parse(fact.value_json), current.status); roundtrip(packet);
     }
-    assert.equal(fingerprint(client.pmRoot), before);
+    assert.equal(fingerprintTree(client.pmRoot, readlinkSync, true), before);
   }
 });
 
@@ -201,23 +196,15 @@ test("strict emitted counters and extreme serialized values cannot produce a suc
 test("installed CLI and compiled SDK work with Git absent and expose typed private-path-free refusals", async (t) => {
   const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
   await update(item.id, { body: "Complete mandatory body. ".repeat(250), author: "fixture" }, client);
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const installed = join(client.pmRoot, "extensions", "pm-context"); mkdirSync(installed, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installed, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installed, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installed, "node_modules"), "dir");
+  installBuiltExtension(client.pmRoot);
   const path = join(root, "packet.json"); writeFileSync(path, JSON.stringify(request(item.id)));
   assert.deepEqual(readPhaseContextJson(path), request(item.id));
   for (const invalid of [join(root, "absent"), root]) assert.throws(() => readPhaseContextJson(invalid), code("INPUT_UNAVAILABLE"));
   const bad = join(root, "bad.json"); writeFileSync(bad, "{"); assert.throws(() => readPhaseContextJson(bad), code("INPUT_UNAVAILABLE"));
-  const noGit = join(root, "no-git"); mkdirSync(noGit);
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), PM_PATH: client.pmRoot, PM_AUTHOR: "fixture", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() };
-  const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  /** Invoke the real installed parser with no executable named git on PATH. */
-  function run(args: string[]) { return spawnSync(process.execPath, [cli, "context-phase", ...args], { cwd: root, env, encoding: "utf8" }); }
+  const run = noGitCommand(root, client.pmRoot, "fixture", "context-phase");
   // Warm only host-owned discovery before checking the feature's read-only path.
   const warm = run(["--packet", path]); assert.equal(warm.status, 0, warm.stderr);
-  const before = fingerprint(client.pmRoot);
+  const before = fingerprintTree(client.pmRoot, readlinkSync, true);
   for (const format of ["json", "toon"] as const) {
     const result = run(["--packet", path, "--phase", "implementation", "--previous-phase", "investigation", "--include-fields", "description", "--byte-budget", "16000", "--format", format]);
     assert.equal(result.status, 0, result.stderr);
@@ -226,10 +213,7 @@ test("installed CLI and compiled SDK work with Git absent and expose typed priva
   }
   assert.equal(JSON.parse(run(["--packet", path, "--json"]).stdout).ok, true);
   for (const args of [[], ["--packet", path, "extra"], ["--packet", path, "--format", "bad"], ["--packet", path, "--byte-budget", "Infinity"], ["--packet", path, "--byte-budget", "512"], ["--packet", bad]]) {
-    const result = run([...args, "--json"]); assert.equal(result.status, 2, result.stderr);
-    const error = JSON.parse(result.stderr) as { code: string; detail: string; next_steps: string[] };
-    assert.match(error.code, /INVALID_REQUEST|INPUT_UNAVAILABLE|BUDGET_TOO_SMALL/);
-    assert.ok(error.next_steps.length > 0); assert.ok(!JSON.stringify({ detail: error.detail, remedies: error.next_steps }).includes(root));
+    assertCliRefusal(run([...args, "--json"]), /INVALID_REQUEST|INPUT_UNAVAILABLE|BUDGET_TOO_SMALL/, root);
   }
   for (const flag of ["--phase", "--previous-phase", "--include-fields", "--byte-budget", "--format"]) {
     const result = run(["--packet", path, flag, " ", "--json"]);
@@ -238,7 +222,7 @@ test("installed CLI and compiled SDK work with Git absent and expose typed priva
   }
   for (const invalid of [null, [], 2]) { writeFileSync(bad, JSON.stringify(invalid)); assert.equal(run(["--packet", bad, "--json"]).status, 2); }
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] }); t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     for (const global of [{}, { json: true }]) {
       const out = await harness.runCommand({ command: "context-phase", pmRoot: client.pmRoot, options: { packet: path }, global }); assert.equal(out.errorMessage, undefined);
     }
@@ -251,15 +235,21 @@ test("installed CLI and compiled SDK work with Git absent and expose typed priva
     }
     await assert.rejects(harness.runCommand({ command: "context-phase", pmRoot: client.pmRoot, options: {}, global: {} }), code("INVALID_REQUEST"));
     for (const options of [{ phase: " " }, { "previous-phase": " " }, { format: " " }, { "include-fields": " " }, { "byte-budget": " " }, { includeFields: 0 }, { byteBudget: 0 }, { phase: null }]) {
-      await assert.rejects(harness.runCommand({ command: "context-phase", pmRoot: client.pmRoot, options: { packet: path, ...options }, global: {} }), code("INVALID_REQUEST"), JSON.stringify(options));
+      await rejectsPhaseOption(harness, client.pmRoot, path, options);
     }
     for (const invalid of [null, [], 2]) {
       writeFileSync(bad, JSON.stringify(invalid));
       await assert.rejects(harness.runCommand({ command: "context-phase", pmRoot: client.pmRoot, options: { packet: bad }, global: {} }), code("INVALID_REQUEST"));
     }
   }
-  assert.equal(fingerprint(client.pmRoot), before);
+  assert.equal(fingerprintTree(client.pmRoot, readlinkSync, true), before);
 });
+
+/** Require the extension to reject a malformed option on an otherwise valid packet. */
+async function rejectsPhaseOption(harness: Awaited<ReturnType<typeof protocolHarness>>, pmRoot: string, packet: string, options: Record<string, unknown>): Promise<void> {
+  const request = { command: "context-phase", pmRoot, options: { packet, ...options }, global: {} };
+  await assert.rejects(harness.runCommand(request), code("INVALID_REQUEST"), JSON.stringify(options));
+}
 
 /** Host single-value flags refuse an array before the extension handler runs. */
 function hostSingleValueArray(flag: string) {
@@ -271,15 +261,12 @@ function hostSingleValueArray(flag: string) {
 }
 /** Null and objects still reach the shared parser; arrays on single-value flags are a host refusal. */
 test("SDK phase options refuse null and malformed arrays or objects before tracker writes", async (t) => {
-  const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const path = join(root, "phase.json"); writeFileSync(path, JSON.stringify(request(item.id)));
-  const before = fingerprint(client.pmRoot);
+  const { client, item, path } = await phaseHandlerFixture(t);
+  const before = fingerprintTree(client.pmRoot, readlinkSync, true);
   for (const module of [extension, builtExtension]) {
-    const harness = await createExtensionTestHarness(module, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-    t.after(() => harness.deactivate());
+    const harness = await protocolHarness(t, module);
     for (const options of [{ includeFields: null }, { includeFields: {} }, { byteBudget: null }, { byteBudget: {} }]) {
-      await assert.rejects(harness.runCommand({ command: "context-phase", pmRoot: client.pmRoot,
-        options: { packet: path, ...options }, global: {} }), code("INVALID_REQUEST"), JSON.stringify(options));
+      await rejectsPhaseOption(harness, client.pmRoot, path, options);
     }
     for (const [flag, options] of [["--include-fields", { includeFields: [" "] }], ["--byte-budget", { byteBudget: [" "] }]] as const) {
       await assert.rejects(harness.runCommand({ command: "context-phase", pmRoot: client.pmRoot,
@@ -289,37 +276,27 @@ test("SDK phase options refuse null and malformed arrays or objects before track
   // The extension parser still refuses malformed arrays when they are not pre-empted by the host.
   assert.throws(() => parsePhaseContextRequest({ ...request(item.id), include_fields: [" "] }), code("INVALID_REQUEST"));
   assert.throws(() => parsePhaseContextRequest({ ...request(item.id), byte_budget: [" "] as unknown as number }), code("INVALID_REQUEST"));
-  assert.equal(fingerprint(client.pmRoot), before);
+  assert.equal(fingerprintTree(client.pmRoot, readlinkSync, true), before);
 });
 
-/** Read the reference state through SDK get, never through local normalization rules. */
-async function state(client: PmClientOptions, id: string, fields?: string[]): Promise<Record<string, unknown>> {
-  const projection = fields ? { fields: fields.join(",") } : { full: true };
-  const result = await get(id, { ...projection, outputBudget: "unbounded", outputLimit: "unbounded" }, client);
-  assert.ok("item" in result);
-  return JSON.parse(JSON.stringify(result.item)) as Record<string, unknown>;
-}
 
 test(`${testDepth(500)} seeded operation sequences model JSON/TOON export, old-input replay, CRLF, native fields and relationships against SDK-read state`, async (t) => {
   const { root, client, item } = await tracker(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const peer = (await create({ title: "Related native item", author: "fixture" }, client)).item;
+  const peerId = await modelPeer(client, "Related native item");
   // Seed every family of native field available to metadata mutation, including
   // nested collections. Packet round trips never mutate or normalize this state.
   await update(item.id, {
-    author: "fixture", priority: 0, tags: "a,b", deadline: "2030-01-01", estimatedMinutes: "13", assignee: "fixture", parent: peer.id,
+    author: "fixture", priority: 0, tags: "a,b", deadline: "2030-01-01", estimatedMinutes: "13", assignee: "fixture", parent: peerId,
     reviewer: "reviewer", risk: "medium", confidence: "85", sprint: "2026.10", release: "2026.10.25", definitionOfReady: "Ready",
     order: "12", goal: "Goal", objective: "Objective", value: "Value", impact: "Impact", outcome: "Outcome", whyNow: "Reason",
-    blockedBy: peer.id, blockedReason: "Wait for peer", reporter: "fixture", severity: "high", environment: "test", reproSteps: "Reproduce",
+    blockedBy: peerId, blockedReason: "Wait for peer", reporter: "fixture", severity: "high", environment: "test", reproSteps: "Reproduce",
     resolution: "Pending", expectedResult: "Expected", actualResult: "Actual", affectedVersion: "2026.10.1", fixedVersion: "2026.10.25", component: "context", regression: "true", customerImpact: "Bounded",
-    comment: ["text=Comment"], note: ["text=Note"], learning: ["text=Learning"], file: ["path=index.ts"], test: ["command=node --version"], doc: ["path=README.md"],
-    reminder: ["at=2030-01-01T00:00:00Z,text=Reminder"], event: ["start=2030-01-01T00:00:00Z,end=2030-01-01T01:00:00Z,title=Event"], dep: [`id=${peer.id},kind=related_to`],
+    ...baselineCollections(), dep: [`id=${peerId},kind=related_to`],
   }, client);
   const seeded = await state(client, item.id);
   const fields = Object.keys(seeded).filter((name) => !["notes_count", "tests_count", "collection_counts"].includes(name));
   assert.ok(fields.length >= 45, `expected broad native scope, received ${fields.length}`);
-  let seed = 0x21facade;
-  /** Deterministic PRNG keeps failures replayable without timing-based seeds. */
-  function random(max: number) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % max; }
+  const random = xorshift(0x21facade);
   const saved: PhaseContextRequest[] = [];
   const delivered = new Map<string, string>();
   const coordinates = new Map<string, { id: string; value: unknown }>();
@@ -334,7 +311,7 @@ test(`${testDepth(500)} seeded operation sequences model JSON/TOON export, old-i
   assert.ok(custom.every((name) => registry.active_statuses.has(name)));
   for (let sequence = 0; sequence < testDepth(500); sequence++) {
     const variant = [" text ", "\r\nparagraph\r\n", "\nparagraph\n", "", "é📚,\"\\", "replayed"][random(6)]!;
-    await update(item.id, { author: "fixture", description: variant, body: variant, priority: random(5), status: custom[random(custom.length)]!, replaceDeps: true, dep: [`id=${peer.id},kind=${random(2) ? "related_to" : "blocked_by"}`] }, client);
+    await update(item.id, { author: "fixture", description: variant, body: variant, priority: random(5), status: custom[random(custom.length)]!, replaceDeps: true, dep: [`id=${peerId},kind=${random(2) ? "related_to" : "blocked_by"}`] }, client);
     const selectedFields = [fields[sequence % fields.length]!, fields[random(fields.length)]!, "title"];
     const contracts = Object.fromEntries(TASK_PHASES.map((phase) => [phase, [...new Set([selectedFields[random(selectedFields.length)]!, "title"])]])) as Record<TaskPhase, string[]>;
     const fresh: PhaseContextRequest = { items: [item.id], phase: TASK_PHASES[random(4)]!, contracts, format: random(2) ? "json" : "toon", byte_budget: 262144 };
@@ -346,9 +323,9 @@ test(`${testDepth(500)} seeded operation sequences model JSON/TOON export, old-i
     const current = await state(client, item.id, fields);
     for (let op = 0; op < operations.length; op++) {
       const input = JSON.parse(JSON.stringify({ ...operations[op]!, session: op === 4 ? olderSession : session }, null, 2).replaceAll("\n", "\r\n")) as PhaseContextRequest;
-      const snapshot = fingerprint(client.pmRoot);
+      const snapshot = fingerprintTree(client.pmRoot, readlinkSync, true);
       const output = await buildPhaseContext(input, client.pmRoot); roundtrip(output);
-      assert.equal(fingerprint(client.pmRoot), snapshot, "export/replay must leave tracker bytes unchanged");
+      assert.equal(fingerprintTree(client.pmRoot, readlinkSync, true), snapshot, "export/replay must leave tracker bytes unchanged");
       const expected = new Set([...input.contracts[input.phase], ...(input.include_fields ?? [])]);
       assert.deepEqual(new Set(output.bindings.map((binding) => binding.field)), expected);
       for (const binding of output.bindings) {

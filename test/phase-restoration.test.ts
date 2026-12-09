@@ -1,3 +1,5 @@
+import { isolatedCliEnvironment, assertNativeBinding } from "./support/protocol.ts";
+import { scratchTracker } from "./support/tracker.ts";
 import { testDepth, testTimeout } from "./support/depth.ts";
 import { removeBunFixture } from "./bun-fixture.ts";
 import assert from "node:assert/strict";
@@ -6,7 +8,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { create, init, readLocatedItem, readSettings, schemaAddField, serializeItemDocument } from "@unbrained/pm-cli/sdk";
+import { create, readLocatedItem, readSettings, schemaAddField, serializeItemDocument } from "@unbrained/pm-cli/sdk";
 import { listGetProjectionFields, listListProjectionFields } from "@unbrained/pm-cli/sdk/query";
 import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import { buildPhaseContext, encodePhaseContext, TASK_PHASES } from "../index.ts";
@@ -15,9 +17,7 @@ import type { PhaseContextPacket, PhaseContextRequest } from "../index.ts";
 /** Enforce the semantic restoration contract independently of selector acceptance. */
 function inspect(packet: PhaseContextPacket, state: Record<string, unknown>, collisions: readonly string[]) {
   for (const binding of packet.bindings) {
-    const fact = packet.facts.find((row) => row.id === binding.fact)!;
-    assert.ok("value_json" in fact);
-    assert.deepEqual(JSON.parse(fact.value_json), state[binding.field]);
+    assertNativeBinding(packet, binding, state);
   }
   for (const field of collisions) {
     const row = packet.bindings.find((binding) => binding.field === field)
@@ -35,8 +35,7 @@ function inspect(packet: PhaseContextPacket, state: Record<string, unknown>, col
 test(`${testDepth(500)} replayed runtime-field models exclude every SDK-derived collision in SDK, CLI and packed Node/Bun packets`, async (t) => {
   const root = mkdtempSync(join(tmpdir(), "phase-meaning-"));
   t.after(() => removeBunFixture(root));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("meaning", { defaults: true, agentGuidance: "skip", author: "fixture" }, client);
+  const client = await scratchTracker(root, "meaning", "fixture");
   const metadata = new Set(listListProjectionFields());
   const collisions = listGetProjectionFields().filter((name) => !metadata.has(name) && !name.includes("."));
   assert.ok(collisions.includes("notes_count") && collisions.includes("linked"));
@@ -98,8 +97,7 @@ test(`${testDepth(500)} replayed runtime-field models exclude every SDK-derived 
   writeFileSync(script, 'import {readFileSync} from "node:fs"; import {buildPhaseContext,encodePhaseContext} from "pm-context"; const request=JSON.parse(readFileSync(process.argv[2],"utf8")); process.stdout.write(encodePhaseContext(await buildPhaseContext(request,process.argv[3])));\n');
   const bun = spawnSync("bun", ["-e", "process.stdout.write(process.execPath)"], { encoding: "utf8" });
   assert.equal(bun.status, 0, bun.stderr);
-  const noGit = join(root, "no-executables"); mkdirSync(noGit);
-  const environment = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), HOME: root, PM_PATH: client.pmRoot, PM_AUTHOR: "fixture", PATH: noGit, GIT_CEILING_DIRECTORIES: tmpdir() };
+  const environment = isolatedCliEnvironment(root, client.pmRoot, "fixture");
   const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");
   let executions = 0;
   for (const format of ["json", "toon"] as const) {

@@ -1,4 +1,5 @@
 /** Revision-bound within-packet factoring over authoritative SDK field reads. */
+import { plainRecord as record, denseJsonArray as dense, protocolErrorArgs } from "./protocol-values.ts";
 import { createHash } from "node:crypto";
 import { encodeToon as encode } from "@unbrained/pm-cli/sdk/testing";
 import { getHistoryPath, PmCliError, readHistorySnapshot } from "@unbrained/pm-cli/sdk";
@@ -46,13 +47,10 @@ export class SharedEvidenceError extends PmCliError {
   /** Recovery action also exposed as host next_steps. */
   readonly remedy: string;
   constructor(code: SharedEvidenceError["code"], remedy: string) {
-    super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] }); this.remedy = remedy;
+    super(...protocolErrorArgs(code, remedy));
+    this.remedy = remedy;
   }
 }
-/** Reject exotic records; Map is used for all caller-controlled lookup identities. */
-function record(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype; }
-/** Dense arrays have exactly the indexed keys that JSON will transport. */
-function dense(value: unknown): value is unknown[] { return Array.isArray(value) && Object.keys(value).length === value.length && Object.keys(value).every((key, i) => key === String(i)); }
 /** Bound recursion and nodes before serialization; SDK optional object fields may be absent. */
 function json(value: unknown, remaining: { nodes: number }, depth = 0, sdk = false): boolean {
   if (--remaining.nodes < 0 || depth > 24) return false;

@@ -1,15 +1,14 @@
+import { protocolHarness, installBuiltExtension, noGitCommand } from "./support/protocol.ts";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { init, locateItem } from "@unbrained/pm-cli/sdk";
 import { create, update, comments, deleteItem } from "@unbrained/pm-cli/sdk/core";
-import { createExtensionTestHarness, decodeToon } from "@unbrained/pm-cli/sdk/testing";
+import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
 import extension, { createFreshnessReader, encodeFreshness, FRESHNESS_LIMITS, FreshnessError, parseFreshnessPacket, readFreshnessFile, readFreshnessJson, recordFreshness, resumeFreshness } from "../index.ts";
 import type { FreshnessManifest, FreshnessPacket, FreshnessResult } from "../index.ts";
 
@@ -155,6 +154,7 @@ test("settings changes between guarded reads refuse unchanged history projection
   const settings = readFreshnessJson(path) as Record<string, unknown>;
   const original = fs.openSync;
   let reads = 0;
+  const restore = () => { fs.openSync = original; syncBuiltinESMExports(); };
   try {
     fs.openSync = ((...args: Parameters<typeof fs.openSync>) => {
       if (args[0] === path && ++reads === 2) {
@@ -168,7 +168,7 @@ test("settings changes between guarded reads refuse unchanged history projection
     assert.equal(result.code, "SOURCE_UNAVAILABLE");
     assert.equal(result.reusable, false);
     assert.equal(result.unavailable_sources, 1);
-  } finally { fs.openSync = original; syncBuiltinESMExports(); }
+  } finally { restore(); }
   assert.equal((await resumeFreshness(packet, baseline, f.read)).code, "FRESH");
 });
 
@@ -244,6 +244,7 @@ test("wide freshness packets avoid repeated section searches and quadratic JSON 
   const originalFind = Array.prototype.find;
   let searches = 0;
   let report: FreshnessResult;
+  const restore = () => { Array.prototype.find = originalFind; };
   try {
     Array.prototype.find = (function <T>(this: T[], predicate: (value: T, index: number, array: T[]) => unknown, thisArg?: unknown): T | undefined {
       const first: unknown = this[0];
@@ -254,7 +255,7 @@ test("wide freshness packets avoid repeated section searches and quadratic JSON 
     await update(f.a, { title: "Changed assumption", author: "agent-a" }, f.client);
     report = await resumeFreshness(packet, baseline, f.read);
     assert.equal(searches, 0, "section traversal must use the ID index");
-  } finally { Array.prototype.find = originalFind; }
+  } finally { restore(); }
   for (const format of ["json", "toon"] as const) {
     const original = JSON.stringify;
     let whole = 0; let sections = 0;
@@ -282,19 +283,10 @@ test("wide freshness packets avoid repeated section searches and quadratic JSON 
 
 test("installed CLI records/resumes without a Git executable and returns typed refusals", async (t) => {
   const f = await fixture(t);
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const install = join(f.pmRoot, "extensions", "pm-context");
-  mkdirSync(install, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(install, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(install, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(install, "node_modules"), "dir");
-  const emptyPath = join(f.root, "empty-path"); mkdirSync(emptyPath);
+  installBuiltExtension(f.pmRoot);
   const packetPath = join(f.root, "packet.json"); writeFileSync(packetPath, JSON.stringify(f.packet));
   const manifestPath = join(f.root, "manifest.json");
-  /** Exercise the real parser and package loader, with a PATH that cannot launch Git. */
-  function run(args: string[]) {
-    return spawnSync(process.execPath, [join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js"), "context-freshness", ...args], { cwd: f.root, encoding: "utf8", env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PM_"))), PM_PATH: f.pmRoot, PM_AUTHOR: "agent-a", PATH: emptyPath, GIT_CEILING_DIRECTORIES: tmpdir() } });
-  }
+  const run = noGitCommand(f.root, f.pmRoot, "agent-a", "context-freshness");
   const history = readFileSync(join(f.pmRoot, "history", `${f.a}.jsonl`));
   const captured = run(["record", "--packet", packetPath, "--evidence-root", f.root]);
   assert.equal(captured.status, 0, captured.stderr);
@@ -320,12 +312,17 @@ test("installed CLI records/resumes without a Git executable and returns typed r
   for (const args of [["record"], ["resume", "--packet", packetPath], ["record", "--packet", packetPath, "--manifest", manifestPath], ["record", "--packet", packetPath, "--format", "toon"]]) assert.equal(run([...args, "--json"]).status, 2);
 });
 
-test("registered handlers honor defaults and expose both renderer formats", async (t) => {
-  const f = await fixture(t);
-  const harness = await createExtensionTestHarness(extension, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-  t.after(() => harness.deactivate());
+/** Persist the fixture packet and baseline manifest for handler tests. */
+function writeFreshnessFiles(f: Awaited<ReturnType<typeof fixture>>) {
   const packet = join(f.root, "packet.json"); writeFileSync(packet, JSON.stringify(f.packet));
   const manifest = join(f.root, "manifest.json"); writeFileSync(manifest, JSON.stringify(f.manifest));
+  return { packet, manifest };
+}
+
+test("registered handlers honor defaults and expose both renderer formats", async (t) => {
+  const f = await fixture(t);
+  const harness = await protocolHarness(t, extension);
+  const { packet, manifest } = writeFreshnessFiles(f);
   const small: FreshnessPacket = { sections: [{ id: "policy", content: "Policy", sources: [{ kind: "settings" }], depends_on: [] }] };
   const smallPath = join(f.root, "small.json"); writeFileSync(smallPath, JSON.stringify(small));
   const defaults = await harness.runCommand({ command: "context-freshness record", pmRoot: f.pmRoot, options: { packet: smallPath }, global: { json: false } });
@@ -338,8 +335,7 @@ test("registered handlers honor defaults and expose both renderer formats", asyn
 
 test("freshness resolves evidence through the repository root and cwd without a source workspace", async (t) => {
   const f = await fixture(t);
-  const harness = await createExtensionTestHarness(extension, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-  t.after(() => harness.deactivate());
+  const harness = await protocolHarness(t, extension);
   const command = "context-freshness record";
   const handler = harness.activation.commands.handlers.find((entry) => entry.command === command);
   assert.ok(handler);
@@ -391,6 +387,7 @@ test("item source changes during SDK parsing refuse rather than certifying misma
   assert.ok(located);
   const original = fsPromises.readFile;
   let changed = false;
+  const restore = () => { fsPromises.readFile = original; };
   try {
     fsPromises.readFile = (async (...args: Parameters<typeof fsPromises.readFile>) => {
       if (args[0] === located.itemPath && !changed) {
@@ -403,16 +400,14 @@ test("item source changes during SDK parsing refuse rather than certifying misma
     assert.equal(result.code, "SOURCE_UNAVAILABLE");
     assert.equal(result.unavailable_sources, 1);
     assert.ok(changed);
-  } finally { fsPromises.readFile = original; }
+  } finally { restore(); }
 });
 
 
 test("handlers reject malformed flags and return unavailable receipts without process leakage", async (t) => {
   const f = await fixture(t);
-  const harness = await createExtensionTestHarness(extension, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
-  t.after(() => harness.deactivate());
-  const packet = join(f.root, "packet.json"); writeFileSync(packet, JSON.stringify(f.packet));
-  const manifest = join(f.root, "manifest.json"); writeFileSync(manifest, JSON.stringify(f.manifest));
+  const harness = await protocolHarness(t, extension);
+  const { packet, manifest } = writeFreshnessFiles(f);
   for (const options of [{}, { packet, manifest }, { packet, format: "invalid" }, { packet, format: "toon" }, { packet, "byte-budget": "Infinity" }, { packet, "byte-budget": "511" }]) {
     await assert.rejects(harness.runCommand({ command: "context-freshness record", pmRoot: f.pmRoot, options, global: {} }), code("INVALID_ARGUMENT"));
   }

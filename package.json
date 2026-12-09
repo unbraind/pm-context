@@ -25,7 +25,7 @@
     "pack:dry-run": "npm pack --dry-run",
     "changelog:full": "pm-changelog --dependency-updates --pm-root .agents/pm --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-context/blob/main/.agents/pm --respect-item-release --pm-bin ./node_modules/.bin/pm --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
     "changelog:check": "npm run changelog:full -- --check --include-empty",
-    "release:check": "npm run typecheck && npm run verify:release-workflow && npm run docstring && npm run build && npm run coverage && npm run audit:prod && npm run pack:dry-run && npm run verify:release-publish-attestation && npm run verify:release-changelog-date",
+    "release:check": "npm run typecheck && npm run lint && npm run duplication && npm run verify:release-workflow && npm run docstring && npm run build && npm run coverage && npm run audit:prod && npm run pack:dry-run && npm run verify:release-publish-attestation && npm run verify:release-changelog-date",
     "prepublishOnly": "npm run release:check",
     "prepare": "node scripts/prepare-merge-driver.ts",
     "merge:install": "pm merge install",
@@ -34,7 +34,9 @@
     "verify:release-changelog-date": "node scripts/verify-release-changelog-date.ts",
     "release:alert": "bash scripts/alert-on-release-failure.sh",
     "release:notes": "pm-changelog --dependency-updates --pm-root .agents/pm --stdout --since-previous-tag --until-release-tag --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-context/blob/main/.agents/pm --respect-item-release --pm-bin ./node_modules/.bin/pm --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
-    "release:prepare": "node scripts/prepare-release-version.ts"
+    "release:prepare": "node scripts/prepare-release-version.ts",
+    "lint": "node scripts/lint.ts",
+    "duplication": "node scripts/duplication-gate.ts"
   },
   "keywords": [
     "pm-cli",
@@ -60,9 +62,13 @@
     "@unbrained/pm-cli": ">=2026.10.27"
   },
   "devDependencies": {
+    "@babel/eslint-parser": "8.1.5",
+    "@babel/plugin-syntax-typescript": "8.1.5",
     "@types/node": "26.6.11",
     "@unbrained/pm-cli": "2026.12.1",
     "c8": "12.0.0",
+    "eslint": "10.16.0",
+    "jscpd": "5.4.3",
     "pm-changelog": "2026.11.30",
     "pm-ops": "2026.11.27",
     "typescript": "7.0.2",
@@ -131,5 +137,9 @@
   },
   "overrides": {
     "minimatch": "^11.0.1"
+  },
+  "duplicationGate": {
+    "threshold": 0,
+    "minTokens": 50
   }
 }

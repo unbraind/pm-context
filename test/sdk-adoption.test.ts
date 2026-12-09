@@ -1,9 +1,10 @@
+import { scratchTracker } from "./support/tracker.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { create, createHistoryEntry, emptyImportedDocument, init, listAllComplete, PmCliError } from "@unbrained/pm-cli/sdk";
+import { create, createHistoryEntry, emptyImportedDocument, listAllComplete, PmCliError } from "@unbrained/pm-cli/sdk";
 import { certifyCompleteListResult } from "@unbrained/pm-cli/sdk/query";
 import { readFileFocusItems } from "../file-focus.ts";
 import { buildSincePack, SINCE_RETENTION } from "../since.ts";
@@ -11,8 +12,7 @@ import { buildSincePack, SINCE_RETENTION } from "../since.ts";
 test("complete-list adoption needs a cache-free SDK policy to preserve file-focus reads", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "context-sdk-policy-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("policy", { defaults: true, agentGuidance: "skip" }, client);
+  const client = await scratchTracker(root, "policy");
   const { item } = await create({ title: "Read policy", author: "fixture" }, client);
   assert.equal(existsSync(join(root, ".git")), false);
   const runtime = join(client.pmRoot, "runtime");
@@ -27,8 +27,7 @@ test("complete-list adoption needs a cache-free SDK policy to preserve file-focu
 test("SDK event admission refuses malformed and sub-millisecond history before publishing a cursor", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "context-sdk-events-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const client = { cwd: root, pmRoot: join(root, "tracker"), noExtensions: true };
-  await init("events", { defaults: true, agentGuidance: "skip" }, client);
+  const client = await scratchTracker(root, "events");
   const empty = emptyImportedDocument();
   const entry = createHistoryEntry({ nowIso: "2020-01-01T00:00:00.000Z", author: "fixture", op: "update", before: empty, after: empty });
   for (const ts of ["2020-01-01T00:00:00", "unparseable", "2020-01-01T00:00:00.0001Z"]) {

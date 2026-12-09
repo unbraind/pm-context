@@ -14,11 +14,11 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDirectory } from "./support/tracker.ts";
 
 import { runCoverageGate, runScriptEntry } from "../scripts/coverage-gate.ts";
 
@@ -28,6 +28,43 @@ import { runCoverageGate, runScriptEntry } from "../scripts/coverage-gate.ts";
  * TypeScript compiler installed in the real package.
  */
 const NODE_MODULES_BIN = join(import.meta.dirname, "..", "node_modules", ".bin");
+
+const fullCoverage = { lines: 100, branches: 100, functions: 100 };
+const noMinimum = { lines: 0, branches: 0, functions: 0 };
+const scriptPath = fileURLToPath(new URL("../scripts/coverage-gate.ts", import.meta.url));
+
+/** Write a root-scoped fixture manifest with the usual source test and thresholds. */
+function writeRootGate(dir: string, overrides: Record<string, unknown> = {}): void {
+  writePackageJson(dir, { sources: ["."], tests: [testPath("src")], thresholds: fullCoverage, ...overrides });
+}
+
+/** Populate the standard source and its test under a valid compiler config. */
+function writePassingSource(dir: string): void {
+  writeTsConfig(dir);
+  writeSource(dir, "src");
+  writeTest(dir, "src", "src");
+}
+
+/** Supply a test compiler or runner through the current Node executable. */
+function nodeCommand(path: string) {
+  return { executable: process.execPath, args: [path] };
+}
+
+/** Run the script as an entry point without allowing it to terminate the test process. */
+function entryExitCode(dir: string, entry: string): number | undefined {
+  const savedArgv1 = process.argv[1];
+  const savedExit = process.exit;
+  let exitCode: number | undefined;
+  process.argv[1] = entry;
+  process.exit = ((code?: number) => { exitCode = code; }) as typeof process.exit;
+  try {
+    runScriptEntry(dir);
+    return exitCode;
+  } finally {
+    process.argv[1] = savedArgv1;
+    process.exit = savedExit;
+  }
+}
 
 /**
  * Writes a minimal `package.json` with a `coverageGate` block into a directory.
@@ -127,20 +164,6 @@ async function captureOutput(fn: () => Promise<number>): Promise<{ code: number;
 }
 
 /**
- * Creates a fixture project directory with `PATH` set for `npx tsc`.
- *
- * @param prefix - The `mkdtemp` prefix for the temp directory.
- * @returns The fixture directory path and a cleanup function.
- */
-function createFixture(prefix: string): { dir: string; cleanup: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  return {
-    dir,
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
-  };
-}
-
-/**
  * Runs the gate against a fixture directory with `PATH` including the parent
  * package's `node_modules/.bin` so `npx tsc` works, and captures output.
  *
@@ -162,19 +185,12 @@ async function runGate(dir: string): Promise<{ code: number; stderr: string; std
 // ---------------------------------------------------------------------------
 
 test("coverage gate passes a fully-covered fixture project", async (t) => {
-  const fixture = createFixture("cg-success-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-success-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-  });
+  writePassingSource(dir);
+  writeRootGate(dir);
 
-  const { code, stdout, stderr } = await runGate(fixture.dir);
+  const { code, stdout, stderr } = await runGate(dir);
   assert.strictEqual(code, 0, `gate should pass; stderr: ${stderr}`);
   assert.match(stdout, /thresholds met/);
 });
@@ -184,16 +200,15 @@ test("coverage gate passes a fully-covered fixture project", async (t) => {
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when a sources entry does not exist", async (t) => {
-  const fixture = createFixture("cg-missing-src-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-missing-src-");
 
-  writePackageJson(fixture.dir, {
+  writePackageJson(dir, {
     sources: ["nonexistent.ts"],
     tests: [],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1);
   assert.match(stderr, /does not exist/);
 });
@@ -203,17 +218,16 @@ test("coverage gate fails when a sources entry does not exist", async (t) => {
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when a sources entry is a .d.ts file", async (t) => {
-  const fixture = createFixture("cg-dts-src-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-dts-src-");
 
-  writeFileSync(join(fixture.dir, "types.d.ts"), "export type Point = { x: number; y: number };\n");
-  writePackageJson(fixture.dir, {
+  writeFileSync(join(dir, "types.d.ts"), "export type Point = { x: number; y: number };\n");
+  writePackageJson(dir, {
     sources: ["types.d.ts"],
     tests: [],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1);
   assert.match(stderr, /not a TypeScript source file/);
 });
@@ -223,20 +237,12 @@ test("coverage gate fails when a sources entry is a .d.ts file", async (t) => {
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when an ignore entry is not under sources", async (t) => {
-  const fixture = createFixture("cg-ignore-missing-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-ignore-missing-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["not-walked.ts"],
-  });
+  writePassingSource(dir);
+  writeRootGate(dir, { ignore: ["not-walked.ts"] });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1, `expected failure; stderr: ${stderr}`);
   assert.match(stderr, /not under.*sources/);
 });
@@ -246,16 +252,15 @@ test("coverage gate fails when an ignore entry is not under sources", async (t) 
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when the source walk finds no files", async (t) => {
-  const fixture = createFixture("cg-empty-walk-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-empty-walk-");
 
-  writePackageJson(fixture.dir, {
+  writePackageJson(dir, {
     sources: ["."],
     tests: [],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1);
   assert.match(stderr, /no files/);
 });
@@ -265,26 +270,21 @@ test("coverage gate fails when the source walk finds no files", async (t) => {
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when coverage falls below the threshold", async (t) => {
-  const fixture = createFixture("cg-threshold-miss-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-threshold-miss-");
 
-  writeTsConfig(fixture.dir);
+  writeTsConfig(dir);
   // Source has two functions but the test only exercises one.
-  writeSource(fixture.dir, "src", [
+  writeSource(dir, "src", [
     "export const value = 42;",
     "export function uncovered(): number { return 99; }",
     "",
   ].join("\n"));
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-  });
+  writeTest(dir, "src", "src");
+  writeRootGate(dir);
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.notStrictEqual(code, 0, "gate should fail when coverage is below threshold");
-  assert.equal(existsSync(join(fixture.dir, "coverage", "lcov.info")), false, "threshold failure must invalidate its incomplete report");
+  assert.equal(existsSync(join(dir, "coverage", "lcov.info")), false, "threshold failure must invalidate its incomplete report");
   assert.doesNotMatch(
     stderr,
     /coverage-gate:/,
@@ -297,25 +297,20 @@ test("coverage gate fails when coverage falls below the threshold", async (t) =>
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when a source file is never loaded by any test", async (t) => {
-  const fixture = createFixture("cg-untested-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-untested-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeSource(fixture.dir, "untested", "export const other = 1;\n");
+  writeTsConfig(dir);
+  writeSource(dir, "src");
+  writeSource(dir, "untested", "export const other = 1;\n");
   // The test imports src but never imports untested.
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 0, branches: 0, functions: 0 },
-  });
+  writeTest(dir, "src", "src");
+  writeRootGate(dir, { thresholds: noMinimum });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1, `expected failure; stderr: ${stderr}`);
   assert.match(stderr, /never loaded/);
   assert.match(stderr, /untested\.ts/);
-  assert.equal(existsSync(join(fixture.dir, "coverage", "lcov.info")), false, "an incomplete inventory must not leave a reusable report");
+  assert.equal(existsSync(join(dir, "coverage", "lcov.info")), false, "an incomplete inventory must not leave a reusable report");
 });
 
 // ---------------------------------------------------------------------------
@@ -323,45 +318,42 @@ test("coverage gate fails when a source file is never loaded by any test", async
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when package.json has no coverageGate block", async (t) => {
-  const fixture = createFixture("cg-no-config-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-no-config-");
 
-  writeFileSync(join(fixture.dir, "package.json"), JSON.stringify({ name: "no-gate" }));
-  mkdirSync(join(fixture.dir, "coverage"));
-  writeFileSync(join(fixture.dir, "coverage", "lcov.info"), "predecessor report must not survive");
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "no-gate" }));
+  mkdirSync(join(dir, "coverage"));
+  writeFileSync(join(dir, "coverage", "lcov.info"), "predecessor report must not survive");
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1);
   assert.match(stderr, /no.*coverageGate.*block/);
-  assert.equal(existsSync(join(fixture.dir, "coverage", "lcov.info")), false);
+  assert.equal(existsSync(join(dir, "coverage", "lcov.info")), false);
 });
 
 test("coverage gate rejects malformed coverageGate collection shapes", async (t) => {
   for (const [name, gate, diagnostic] of [
-    ["sources", { sources: null, tests: [], thresholds: { lines: 100, branches: 100, functions: 100 } }, /sources.*non-empty array/],
+    ["sources", { sources: null, tests: [], thresholds: fullCoverage }, /sources.*non-empty array/],
     ["thresholds", { sources: ["."], tests: [], thresholds: null }, /thresholds.*object/],
   ] as const) {
-    const fixture = createFixture(`cg-bad-${name}-`);
-    t.after(fixture.cleanup);
-    writePackageJson(fixture.dir, gate);
-    const { code, stderr } = await runGate(fixture.dir);
+    const dir = tempDirectory(t, `cg-bad-${name}-`);
+    writePackageJson(dir, gate);
+    const { code, stderr } = await runGate(dir);
     assert.equal(code, 1);
     assert.match(stderr, diagnostic);
   }
 });
 
 test("coverage include paths treat glob metacharacters as literal filename characters", async (t) => {
-  const fixture = createFixture("cg-literal-glob-");
-  t.after(fixture.cleanup);
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "value[1]");
-  writeTest(fixture.dir, "value[1]", "literal");
-  writePackageJson(fixture.dir, {
+  const dir = tempDirectory(t, "cg-literal-glob-");
+  writeTsConfig(dir);
+  writeSource(dir, "value[1]");
+  writeTest(dir, "value[1]", "literal");
+  writePackageJson(dir, {
     sources: ["."],
     tests: [testPath("literal")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
-  const { code, stdout, stderr } = await runGate(fixture.dir);
+  const { code, stdout, stderr } = await runGate(dir);
   assert.equal(code, 0, `literal filename should be measured; stderr: ${stderr}`);
   assert.match(stdout, /thresholds met/);
 });
@@ -371,23 +363,17 @@ test("coverage include paths treat glob metacharacters as literal filename chara
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when an ignored file has no compiled output", async (t) => {
-  const fixture = createFixture("cg-ignore-no-emit-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-ignore-no-emit-");
 
-  writeTsConfig(fixture.dir);
+  writeTsConfig(dir);
   // Create a type-only source and list it in both sources and ignore.
-  writeFileSync(join(fixture.dir, "types.ts"), "export type Point = { x: number; y: number };\n");
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
+  writeFileSync(join(dir, "types.ts"), "export type Point = { x: number; y: number };\n");
+  writeSource(dir, "src");
+  writeTest(dir, "src", "src");
   // Do NOT create dist/types.js — the gate should detect the missing output.
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["types.ts"],
-  });
+  writeRootGate(dir, { ignore: ["types.ts"] });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1, `expected failure; stderr: ${stderr}`);
   assert.match(stderr, /no compiled output/);
 });
@@ -397,25 +383,19 @@ test("coverage gate fails when an ignored file has no compiled output", async (t
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when an ignored file emits runtime code", async (t) => {
-  const fixture = createFixture("cg-ignore-runtime-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-ignore-runtime-");
 
-  writeTsConfig(fixture.dir);
+  writeTsConfig(dir);
   // Create a source file with runtime code and list it in ignore.
-  writeSource(fixture.dir, "runtime");
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
+  writeSource(dir, "runtime");
+  writeSource(dir, "src");
+  writeTest(dir, "src", "src");
   // Manually create the compiled output with runtime code.
-  mkdirSync(join(fixture.dir, "dist"), { recursive: true });
-  writeFileSync(join(fixture.dir, "dist", "runtime.js"), "export const value = 42;\n");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["runtime.ts"],
-  });
+  mkdirSync(join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "dist", "runtime.js"), "export const value = 42;\n");
+  writeRootGate(dir, { ignore: ["runtime.ts"] });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 1, `expected failure; stderr: ${stderr}`);
   assert.match(stderr, /emits runtime code/);
 });
@@ -425,25 +405,19 @@ test("coverage gate fails when an ignored file emits runtime code", async (t) =>
 // ---------------------------------------------------------------------------
 
 test("coverage gate passes when an ignored file is genuinely type-only", async (t) => {
-  const fixture = createFixture("cg-ignore-typeonly-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-ignore-typeonly-");
 
-  writeTsConfig(fixture.dir);
+  writeTsConfig(dir);
   // Create a type-only source.
-  writeFileSync(join(fixture.dir, "types.ts"), "export type Point = { x: number; y: number };\n");
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
+  writeFileSync(join(dir, "types.ts"), "export type Point = { x: number; y: number };\n");
+  writeSource(dir, "src");
+  writeTest(dir, "src", "src");
   // Manually create the compiled output with only `export {};`.
-  mkdirSync(join(fixture.dir, "dist"), { recursive: true });
-  writeFileSync(join(fixture.dir, "dist", "types.js"), "export {};\n");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["types.ts"],
-  });
+  mkdirSync(join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "dist", "types.js"), "export {};\n");
+  writeRootGate(dir, { ignore: ["types.ts"] });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 0, `a type-only ignore entry should pass; stderr: ${stderr}`);
 });
 
@@ -452,18 +426,10 @@ test("coverage gate passes when an ignored file is genuinely type-only", async (
 // ---------------------------------------------------------------------------
 
 test("coverage gate fails when tsc is unavailable to resolve emit paths", async (t) => {
-  const fixture = createFixture("cg-no-tsc-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-no-tsc-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["src.ts"],
-  });
+  writePassingSource(dir);
+  writeRootGate(dir, { ignore: ["src.ts"] });
 
   // Run with a PATH that has no `tsc` so `resolveEmitPaths` cannot reach the
   // compiler. `tsc --showConfig` is extremely lenient — it happily reads a
@@ -474,7 +440,7 @@ test("coverage gate fails when tsc is unavailable to resolve emit paths", async 
   const savedPath = process.env.PATH;
   process.env.PATH = "/nonexistent";
   try {
-    const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore")));
+    const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore")));
     assert.strictEqual(code, 1);
     assert.match(stderr, /could not resolve.*tsconfig/);
   } finally {
@@ -487,23 +453,18 @@ test("coverage gate fails when tsc is unavailable to resolve emit paths", async 
 // ---------------------------------------------------------------------------
 
 test("coverage gate passes at zero threshold with an untested but loaded source", async (t) => {
-  const fixture = createFixture("cg-zero-threshold-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-zero-threshold-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src", [
+  writeTsConfig(dir);
+  writeSource(dir, "src", [
     "export const value = 42;",
     "export function unused(): number { return 99; }",
     "",
   ].join("\n"));
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 0, branches: 0, functions: 0 },
-  });
+  writeTest(dir, "src", "src");
+  writeRootGate(dir, { thresholds: noMinimum });
 
-  const { code, stderr } = await runGate(fixture.dir);
+  const { code, stderr } = await runGate(dir);
   assert.strictEqual(code, 0, `a zero threshold should pass; stderr: ${stderr}`);
 });
 
@@ -512,19 +473,16 @@ test("coverage gate passes at zero threshold with an untested but loaded source"
 // ---------------------------------------------------------------------------
 
 test("coverage gate accepts a single .ts file as a source entry", async (t) => {
-  const fixture = createFixture("cg-file-source-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-file-source-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
+  writePassingSource(dir);
+  writePackageJson(dir, {
     sources: ["src.ts"],
     tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
 
-  const { code, stdout, stderr } = await runGate(fixture.dir);
+  const { code, stdout, stderr } = await runGate(dir);
   assert.strictEqual(code, 0, `a file source entry should pass; stderr: ${stderr}`);
   assert.match(stdout, /thresholds met/);
 });
@@ -534,29 +492,28 @@ test("coverage gate accepts a single .ts file as a source entry", async (t) => {
 // ---------------------------------------------------------------------------
 
 test("coverage gate walks subdirectories to find source files", async (t) => {
-  const fixture = createFixture("cg-recursive-walk-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-recursive-walk-");
 
-  writeTsConfig(fixture.dir);
+  writeTsConfig(dir);
   // Create a source file in a subdirectory (not in DEFAULT_SKIP_DIRS).
-  mkdirSync(join(fixture.dir, "lib"), { recursive: true });
-  writeFileSync(join(fixture.dir, "lib", "utils.ts"), "export const value = 42;\n");
+  mkdirSync(join(dir, "lib"), { recursive: true });
+  writeFileSync(join(dir, "lib", "utils.ts"), "export const value = 42;\n");
   // Test imports the nested source.
-  mkdirSync(join(fixture.dir, "test"), { recursive: true });
-  writeFileSync(join(fixture.dir, "test", "utils.test.ts"), [
+  mkdirSync(join(dir, "test"), { recursive: true });
+  writeFileSync(join(dir, "test", "utils.test.ts"), [
     'import assert from "node:assert/strict";',
     'import test from "node:test";',
     'import { value } from "../lib/utils.ts";',
     'test("value is 42", () => { assert.strictEqual(value, 42); });',
     "",
   ].join("\n"));
-  writePackageJson(fixture.dir, {
+  writePackageJson(dir, {
     sources: ["."],
     tests: [testPath("utils")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
 
-  const { code, stdout, stderr } = await runGate(fixture.dir);
+  const { code, stdout, stderr } = await runGate(dir);
   assert.strictEqual(code, 0, `recursive walk should find lib/utils.ts; stderr: ${stderr}`);
   assert.match(stdout, /thresholds met/);
 });
@@ -566,16 +523,15 @@ test("coverage gate walks subdirectories to find source files", async (t) => {
 // ---------------------------------------------------------------------------
 
 test("coverage gate propagates unexpected filesystem errors from the source walk", async (t) => {
-  const fixture = createFixture("cg-walk-error-");
-  t.after(fixture.cleanup);
-  writePackageJson(fixture.dir, {
+  const dir = tempDirectory(t, "cg-walk-error-");
+  writePackageJson(dir, {
     sources: ["."],
     tests: [],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
+    thresholds: fullCoverage,
   });
   const filesystemError = Object.assign(new Error("source walk failed"), { code: "EIO" });
   await assert.rejects(
-    () => captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
+    () => captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
       sourceCollector: () => { throw filesystemError; },
     }))),
     (err: unknown) => err === filesystemError,
@@ -588,25 +544,17 @@ test("coverage gate propagates unexpected filesystem errors from the source walk
 // ---------------------------------------------------------------------------
 
 test("coverage gate propagates non-JSON tsc output as an unexpected error", async (t) => {
-  const fixture = createFixture("cg-bad-tsc-output-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-bad-tsc-output-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
+  writePassingSource(dir);
   // Create a fake `tsc` that exits 0 but prints non-JSON — JSON.parse will
   // throw SyntaxError, which is not a CoverageGateFailure and must be re-thrown.
-  const fakeTsc = writeNodeCommand(fixture.dir, "fake-tsc", 'console.log("this is not json");\n');
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["src.ts"],
-  });
+  const fakeTsc = writeNodeCommand(dir, "fake-tsc", 'console.log("this is not json");\n');
+  writeRootGate(dir, { ignore: ["src.ts"] });
 
   await assert.rejects(
-    () => captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
-      compiler: { executable: process.execPath, args: [fakeTsc] },
+    () => captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
+      compiler: nodeCommand(fakeTsc),
     }))),
     (err: unknown) => err instanceof SyntaxError,
     "the gate must re-throw the JSON.parse SyntaxError, not swallow it",
@@ -618,19 +566,12 @@ test("coverage gate propagates non-JSON tsc output as an unexpected error", asyn
 // ---------------------------------------------------------------------------
 
 test("coverage gate reports a runner startup failure when the binary is missing", async (t) => {
-  const fixture = createFixture("cg-spawn-error-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-spawn-error-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-  });
+  writePassingSource(dir);
+  writeRootGate(dir);
 
-  const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
+  const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
     runner: { executable: "/nonexistent-node-binary", args: [] },
   })));
   assert.strictEqual(code, 1);
@@ -642,26 +583,19 @@ test("coverage gate reports a runner startup failure when the binary is missing"
 // ---------------------------------------------------------------------------
 
 test("coverage gate reports a missing coverage report when the runner exits 0 but writes nothing", async (t) => {
-  const fixture = createFixture("cg-no-report-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-no-report-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-  });
+  writePassingSource(dir);
+  writeRootGate(dir);
 
   // Replace process.execPath with a script that exits 0 without running any
   // tests or writing coverage. The gate creates the coverage/ directory and
   // deletes any stale lcov file before spawning, so after the fake runner
   // exits 0 the lcov file is absent — the defensive "no coverage report"
   // check must fire.
-  const fakeNode = writeNodeCommand(fixture.dir, "fake-node", "process.exit(0);\n");
-  const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
-    runner: { executable: process.execPath, args: [fakeNode] },
+  const fakeNode = writeNodeCommand(dir, "fake-node", "process.exit(0);\n");
+  const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
+    runner: nodeCommand(fakeNode),
   })));
   assert.strictEqual(code, 1);
   assert.match(stderr, /no coverage report was written/);
@@ -672,65 +606,22 @@ test("coverage gate reports a missing coverage report when the runner exits 0 bu
 // ---------------------------------------------------------------------------
 
 test("runScriptEntry runs the gate and exits when argv[1] matches the script path", async (t) => {
-  const fixture = createFixture("cg-entry-fn-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-entry-fn-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-  });
+  writePassingSource(dir);
+  writeRootGate(dir);
 
-  // Compute the absolute path of the coverage-gate script so we can set
-  // process.argv[1] to match what `fileURLToPath(import.meta.url)` resolves to
-  // inside the script module.
-  const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "coverage-gate.ts");
-  const savedArgv1 = process.argv[1];
-  const savedExit = process.exit;
-  let exitCode: number | undefined;
-  process.argv[1] = scriptPath;
-  // Mock process.exit so the true branch runs without killing the test runner.
-  process.exit = ((code?: number) => { exitCode = code; }) as typeof process.exit;
-  try {
-    runScriptEntry(fixture.dir);
-    assert.strictEqual(exitCode, 0, "the gate should pass and call process.exit(0)");
-  } finally {
-    process.argv[1] = savedArgv1;
-    process.exit = savedExit;
-  }
+  assert.equal(entryExitCode(dir, scriptPath), 0);
 });
 
 test("runScriptEntry recognizes a symlink to the coverage-gate script", async (t) => {
-  const fixture = createFixture("cg-entry-symlink-");
-  t.after(fixture.cleanup);
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    skipDirs: ["bin"],
-  });
-  const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "coverage-gate.ts");
-  mkdirSync(join(fixture.dir, "bin"));
-  const linkedPath = join(fixture.dir, "bin", "coverage-gate-link.ts");
+  const dir = tempDirectory(t, "cg-entry-symlink-");
+  writePassingSource(dir);
+  writeRootGate(dir, { skipDirs: ["bin"] });
+  mkdirSync(join(dir, "bin"));
+  const linkedPath = join(dir, "bin", "coverage-gate-link.ts");
   symlinkSync(scriptPath, linkedPath);
-  const savedArgv1 = process.argv[1];
-  const savedExit = process.exit;
-  let exitCode: number | undefined;
-  process.argv[1] = linkedPath;
-  process.exit = ((code?: number) => { exitCode = code; }) as typeof process.exit;
-  try {
-    runScriptEntry(fixture.dir);
-    assert.equal(exitCode, 0);
-  } finally {
-    process.argv[1] = savedArgv1;
-    process.exit = savedExit;
-  }
+  assert.equal(entryExitCode(dir, linkedPath), 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -738,24 +629,16 @@ test("runScriptEntry recognizes a symlink to the coverage-gate script", async (t
 // ---------------------------------------------------------------------------
 
 test("coverage gate includes tsc stderr in the resolve-failure message", async (t) => {
-  const fixture = createFixture("cg-tsc-stderr-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-tsc-stderr-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
+  writePassingSource(dir);
   // Create a fake `tsc` that exits 1 with stderr — the gate should include
   // the stderr text in the CoverageGateFailure message.
-  const fakeTsc = writeNodeCommand(fixture.dir, "fake-tsc", 'console.error("tsconfig syntax error");\nprocess.exit(1);\n');
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-    ignore: ["src.ts"],
-  });
+  const fakeTsc = writeNodeCommand(dir, "fake-tsc", 'console.error("tsconfig syntax error");\nprocess.exit(1);\n');
+  writeRootGate(dir, { ignore: ["src.ts"] });
 
-  const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
-    compiler: { executable: process.execPath, args: [fakeTsc] },
+  const { code, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
+    compiler: nodeCommand(fakeTsc),
   })));
   assert.strictEqual(code, 1);
   assert.match(stderr, /could not resolve.*tsconfig/);
@@ -767,30 +650,29 @@ test("coverage gate includes tsc stderr in the resolve-failure message", async (
 // ---------------------------------------------------------------------------
 
 test("coverage gate uses default emit paths when tsc output has no compilerOptions", async (t) => {
-  const fixture = createFixture("cg-no-compopts-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-no-compopts-");
 
   // The emitted fixture remains under dist, so only the fallback — not this
   // deliberately different configured path — can locate it.
-  writeTsConfig(fixture.dir, "out");
+  writeTsConfig(dir, "out");
   // Two source files: one type-only (ignored), one with runtime code (tested).
-  writeFileSync(join(fixture.dir, "types.ts"), "export type Point = { x: number; y: number };\n");
-  writeSource(fixture.dir, "main");
-  writeTest(fixture.dir, "main", "main");
+  writeFileSync(join(dir, "types.ts"), "export type Point = { x: number; y: number };\n");
+  writeSource(dir, "main");
+  writeTest(dir, "main", "main");
   // Manually create the compiled output for the type-only file.
-  mkdirSync(join(fixture.dir, "dist"), { recursive: true });
-  writeFileSync(join(fixture.dir, "dist", "types.js"), "export {};\n");
+  mkdirSync(join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "dist", "types.js"), "export {};\n");
   // Fake `tsc` that outputs `{}` — no compilerOptions, so defaults are used.
-  const fakeTsc = writeNodeCommand(fixture.dir, "fake-tsc", 'console.log("{}");\n');
-  writePackageJson(fixture.dir, {
+  const fakeTsc = writeNodeCommand(dir, "fake-tsc", 'console.log("{}");\n');
+  writePackageJson(dir, {
     sources: ["."],
     tests: [testPath("main")],
-    thresholds: { lines: 0, branches: 0, functions: 0 },
+    thresholds: noMinimum,
     ignore: ["types.ts"],
   });
 
-  const { code, stdout, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
-    compiler: { executable: process.execPath, args: [fakeTsc] },
+  const { code, stdout, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
+    compiler: nodeCommand(fakeTsc),
   })));
   assert.strictEqual(code, 0, `gate should pass with default emit paths; stderr: ${stderr}`);
   assert.match(stdout, /thresholds met/);
@@ -801,24 +683,17 @@ test("coverage gate uses default emit paths when tsc output has no compilerOptio
 // ---------------------------------------------------------------------------
 
 test("coverage gate returns 1 when the test runner is killed by a signal", async (t) => {
-  const fixture = createFixture("cg-signal-kill-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-signal-kill-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 100, branches: 100, functions: 100 },
-  });
+  writePassingSource(dir);
+  writeRootGate(dir);
 
   // Fake "node" that kills itself with SIGTERM — spawnSync returns
   // status: null, signal: 'SIGTERM', error: undefined, so the gate reaches
   // `result.status ?? 1` and returns the fallback 1.
-  const fakeNode = writeNodeCommand(fixture.dir, "fake-node", 'process.kill(process.pid, "SIGTERM");\n');
-  const { code } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
-    runner: { executable: process.execPath, args: [fakeNode] },
+  const fakeNode = writeNodeCommand(dir, "fake-node", 'process.kill(process.pid, "SIGTERM");\n');
+  const { code } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
+    runner: nodeCommand(fakeNode),
   })));
   assert.strictEqual(code, 1, "a signal-killed runner should yield exit code 1");
 });
@@ -828,22 +703,15 @@ test("coverage gate returns 1 when the test runner is killed by a signal", async
 // ---------------------------------------------------------------------------
 
 test("coverage gate normalises absolute SF: paths in the lcov report", async (t) => {
-  const fixture = createFixture("cg-abs-lcov-");
-  t.after(fixture.cleanup);
+  const dir = tempDirectory(t, "cg-abs-lcov-");
 
-  writeTsConfig(fixture.dir);
-  writeSource(fixture.dir, "src");
-  writeTest(fixture.dir, "src", "src");
-  writePackageJson(fixture.dir, {
-    sources: ["."],
-    tests: [testPath("src")],
-    thresholds: { lines: 0, branches: 0, functions: 0 },
-  });
+  writePassingSource(dir);
+  writeRootGate(dir, { thresholds: noMinimum });
 
   // Fake "node" that writes an lcov file with an absolute SF: path, then
   // exits 0. The gate must normalise the absolute path to a repo-relative
   // one so the presence check matches the walked source set.
-  const fakeNode = writeNodeCommand(fixture.dir, "fake-node", [
+  const fakeNode = writeNodeCommand(dir, "fake-node", [
     'import { writeFileSync } from "node:fs";',
     'import { join } from "node:path";',
     'const prefix = "--test-reporter-destination=";',
@@ -851,8 +719,8 @@ test("coverage gate normalises absolute SF: paths in the lcov report", async (t)
     'if (destination) writeFileSync(destination.slice(prefix.length), `SF:${join(process.cwd(), "src.ts")}\\nend_of_record\\n`);',
     "",
   ].join("\n"));
-  const { code, stdout, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(fixture.dir, "ignore", {
-    runner: { executable: process.execPath, args: [fakeNode] },
+  const { code, stdout, stderr } = await captureOutput(() => Promise.resolve(runCoverageGate(dir, "ignore", {
+    runner: nodeCommand(fakeNode),
   })));
   assert.strictEqual(code, 0, `gate should pass with absolute SF: paths; stderr: ${stderr}`);
   assert.match(stdout, /thresholds met/);

@@ -373,22 +373,22 @@ test("reportContextUsage reports an absent ledger without throwing", () => {
   }
 });
 
+const usageReportActivity = {
+  event_count: 1, serve_event_count: 1, authors: ["a"], surfaces: ["context"],
+  from: "2026-07-01T00:00:00.000Z", to: "2026-07-01T00:05:00.000Z",
+};
+
+/** Give renderer cases shared empty counters and allow them to override only relevant fields. */
+function usageReportFixture(overrides: Partial<Parameters<typeof renderUsageReport>[0]>): Parameters<typeof renderUsageReport>[0] {
+  return {
+    ledger_present: true, event_count: 0, malformed_line_count: 0, serve_event_count: 0, touch_event_count: 0,
+    authors: [], surfaces: [], from: null, to: null, items: [], waste: [], misses: [], conversion_rate: null,
+    ...overrides,
+  };
+}
+
 test("renderUsageReport explains an absent ledger instead of rendering empty metrics", () => {
-  const output = renderUsageReport({
-    ledger_present: false,
-    event_count: 0,
-    malformed_line_count: 0,
-    serve_event_count: 0,
-    touch_event_count: 0,
-    authors: [],
-    surfaces: [],
-    from: null,
-    to: null,
-    items: [],
-    waste: [],
-    misses: [],
-    conversion_rate: null,
-  });
+  const output = renderUsageReport(usageReportFixture({ ledger_present: false }));
   assert.match(output, /No ledger at/);
   assert.match(output, /pm writes it on the first/);
 });
@@ -417,21 +417,7 @@ test("renderUsageReport renders metrics, both failure lists, and the item table"
 });
 
 test("renderUsageReport degrades every optional field to a placeholder", () => {
-  const output = renderUsageReport({
-    ledger_present: true,
-    event_count: 0,
-    malformed_line_count: 0,
-    serve_event_count: 0,
-    touch_event_count: 0,
-    authors: [],
-    surfaces: [],
-    from: null,
-    to: null,
-    items: [],
-    waste: [],
-    misses: [],
-    conversion_rate: null,
-  });
+  const output = renderUsageReport(usageReportFixture({ ledger_present: true }));
   assert.match(output, /conversion: \*\*n\/a\*\*/);
   assert.match(output, /window: n\/a \.\. n\/a/);
   assert.match(output, /authors: n\/a/);
@@ -443,22 +429,7 @@ test("renderUsageReport degrades every optional field to a placeholder", () => {
 });
 
 test("renderUsageReport renders the affinity section with entries", () => {
-  const output = renderUsageReport({
-    ledger_present: true,
-    event_count: 1,
-    malformed_line_count: 0,
-    serve_event_count: 1,
-    touch_event_count: 0,
-    authors: ["a"],
-    surfaces: ["context"],
-    from: "2026-07-01T00:00:00.000Z",
-    to: "2026-07-01T00:05:00.000Z",
-    items: [],
-    waste: [],
-    misses: [],
-    conversion_rate: null,
-    affinity: { affinity: { "x-1": 0.5, "x-2": 0.2 }, positive_judgments: 2, serving_events: 1 },
-  });
+  const output = renderUsageReport(usageReportFixture({ ledger_present: true, ...usageReportActivity, affinity: { affinity: { "x-1": 0.5, "x-2": 0.2 }, positive_judgments: 2, serving_events: 1 } }));
   assert.match(output, /## Author affinity \(SDK decayed\)/);
   assert.match(output, /positive judgments: 2/);
   assert.match(output, /serving events: 1/);
@@ -467,22 +438,7 @@ test("renderUsageReport renders the affinity section with entries", () => {
 });
 
 test("renderUsageReport renders the affinity section with no entries", () => {
-  const output = renderUsageReport({
-    ledger_present: true,
-    event_count: 1,
-    malformed_line_count: 0,
-    serve_event_count: 1,
-    touch_event_count: 0,
-    authors: ["a"],
-    surfaces: ["context"],
-    from: "2026-07-01T00:00:00.000Z",
-    to: "2026-07-01T00:05:00.000Z",
-    items: [],
-    waste: [],
-    misses: [],
-    conversion_rate: null,
-    affinity: { affinity: {}, positive_judgments: 0, serving_events: 1 },
-  });
+  const output = renderUsageReport(usageReportFixture({ ledger_present: true, ...usageReportActivity, affinity: { affinity: {}, positive_judgments: 0, serving_events: 1 } }));
   assert.match(output, /## Author affinity \(SDK decayed\)/);
   assert.match(output, /serving events: 1/);
   assert.match(output, /_no decayed affinity yet\._/);

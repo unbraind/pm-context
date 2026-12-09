@@ -1,28 +1,13 @@
+import { fingerprintFiles, snapshotFiles as files } from "./support/snapshot.ts";
 /** Reproducible public-tracker experiment; mutations are confined to disposable variants. */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { chmodSync, cpSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { update, deleteItem } from "@unbrained/pm-cli/sdk/core";
 import { readPmItems, createFreshnessReader, recordFreshness, resumeFreshness, encodeFreshness } from "../index.ts";
 import type { FreshnessPacket } from "../index.ts";
 
-/** Enumerate only the explicitly supplied scratch tree, refusing symlinks. */
-function files(root: string, prefix: string = ""): string[] {
-  return readdirSync(join(root, prefix)).sort().flatMap((name) => {
-    const path = join(prefix, name);
-    const stat = lstatSync(join(root, path));
-    assert.ok(!stat.isSymbolicLink());
-    return stat.isDirectory() ? files(root, path) : [path];
-  });
-}
-/** Verify all source bytes, not merely the item selected for mutation. */
-function fingerprint(root: string): string {
-  const hash = createHash("sha256");
-  for (const path of files(root)) hash.update(path).update(readFileSync(join(root, path)));
-  return hash.digest("hex");
-}
 /** Freeze inputs before invoking validation; restore write mode only for owned cleanup. */
 function freeze(root: string): void { for (const path of files(root)) chmodSync(join(root, path), 0o444); }
 
@@ -52,7 +37,7 @@ try {
   const unavailable = roots[2]!;
   await deleteItem(target, { author: "validation-agent", force: true }, { cwd: unavailable, pmRoot: join(unavailable, ".agents", "pm") });
   for (const root of roots) freeze(root);
-  const before = roots.map(fingerprint);
+  const before = roots.map((root) => fingerprintFiles(root, files(root)));
   chmodSync(join(unavailable, "README.md"), 0);
   const started = performance.now();
   const manifest = await recordFreshness(packet, createFreshnessReader(pmRoot, base));
@@ -70,6 +55,6 @@ try {
     scenarios.push({ scenario: ["unchanged", "item-settings-evidence-change", "deleted-item-unreadable-evidence"][index], code: result.code, checked_sources: result.checked_sources, unchanged_sections: result.unchanged_sections, invalidated_sections: result.invalidated_sections, unavailable_sources: result.unavailable_sources, json_bytes: Buffer.byteLength(encoded), toon_bytes: Buffer.byteLength(toon), milliseconds: Number(milliseconds.toFixed(2)) });
   }
   chmodSync(join(unavailable, "README.md"), 0o444);
-  assert.deepEqual(roots.map(fingerprint), before, "validation changed source bytes");
+  assert.deepEqual(roots.map((root) => fingerprintFiles(root, files(root))), before, "validation changed source bytes");
   console.log(JSON.stringify({ items: items.length, sections: packet.sections.length, sources: manifest.sources.length, manifest_bytes: Buffer.byteLength(encodeFreshness(manifest, "json", 262144)), record_ms: Number(recordMs.toFixed(2)), source_bytes_unchanged: true, scenarios }, null, 2));
 } finally { rmSync(scratch, { recursive: true, force: true }); }

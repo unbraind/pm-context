@@ -1,25 +1,18 @@
+import { compareCoordinates as compare, plainRecord as object, denseJsonArray as dense, knownKeys as keys, protocolIdentifier as identifier, protocolErrorArgs } from "./protocol-values.js";
 import { encodeToon } from "@unbrained/pm-cli/sdk/testing";
 /** Criterion-level packing over explicit tracker bindings; no semantic search or review. */
 import { PmCliError } from "@unbrained/pm-cli/sdk";
 import { packContextCandidates } from "@unbrained/pm-cli/sdk/query";
-import { readFreshnessJson } from "./freshness.js";
+import { readProtocolJson } from "./freshness.js";
 /** Stable refusal categories with host-compatible recovery instructions. */
 export class EvidencePackingError extends PmCliError {
     /** Concrete action that permits retrying without editing the source tracker. */
     remedy;
     constructor(code, remedy) {
-        super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+        super(...protocolErrorArgs(code, remedy));
         this.remedy = remedy;
     }
 }
-/** Treat records distinctly from arrays and null during untrusted JSON validation. */
-function object(value) { return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype; }
-/** Arrays from SDK callers must obey the same dense JSON domain as parsed files. */
-function dense(value) { return Array.isArray(value) && Object.keys(value).length === value.length && Object.keys(value).every((key, i) => key === String(i)); }
-/** Coordinates are public identifiers rather than filesystem paths. */
-function identifier(value) { return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value); }
-/** Refuse unknown qualifiers rather than silently changing the declared coverage contract. */
-function keys(value, allowed) { return Object.keys(value).every((key) => allowed.includes(key)); }
 /** Validate and normalize declarations before any source read or budget selection. */
 export function parseEvidencePacket(value) {
     const fail = () => new EvidencePackingError("INVALID_PACKET", "Supply 1-128 unique criteria with id, text (1-1024 characters), and evidence bindings {item,field}; use at most 512 distinct bindings in total. Remove unknown qualifiers and duplicate bindings.");
@@ -46,17 +39,9 @@ export function parseEvidencePacket(value) {
     const packet = value;
     return { criteria: packet.criteria.map((row) => ({ id: row.id, text: row.text, evidence: row.evidence.map((binding) => ({ item: binding.item, field: binding.field })).sort((a, b) => compare(JSON.stringify(a), JSON.stringify(b))) })).sort((a, b) => compare(a.id, b.id)) };
 }
-/** Code-unit ordering avoids locale-dependent ordering of producer declarations. */
-function compare(a, b) { return Number(a > b) - Number(a < b); }
 /** Reuse bounded stable JSON input handling without exposing paths in refusals. */
 export function readEvidencePacket(path) {
-    let value;
-    try {
-        value = readFreshnessJson(path);
-    }
-    catch {
-        throw new EvidencePackingError("INPUT_UNAVAILABLE", "Provide a stable readable regular UTF-8 JSON packet no larger than 262144 bytes.");
-    }
+    const value = readProtocolJson(path, () => new EvidencePackingError("INPUT_UNAVAILABLE", "Provide a stable readable regular UTF-8 JSON packet no larger than 262144 bytes."));
     return parseEvidencePacket(value);
 }
 /** Render exact compact JSON or TOON tables; nested source values stay lossless JSON strings. */

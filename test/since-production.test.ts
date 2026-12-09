@@ -1,30 +1,22 @@
+import { sinceFixture, emptyDeltaEvent } from "./support/since-fixture.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import test, { type TestContext } from "node:test";
-import { createHistoryEntry, emptyImportedDocument, historyCompact, init } from "@unbrained/pm-cli/sdk";
+import { createHistoryEntry, emptyImportedDocument, historyCompact } from "@unbrained/pm-cli/sdk";
 import type { ItemMetadata } from "@unbrained/pm-cli/sdk";
 import { claim, close, comments, create, release, update } from "@unbrained/pm-cli/sdk/core";
-import { readPmItems } from "../index.ts";
-import { buildSincePack, packSinceRows, saveCheckpoint, SINCE_RETENTION, SinceError } from "../since.ts";
+import { packSinceRows, saveCheckpoint, SINCE_RETENTION, SinceError } from "../since.ts";
 import type { Checkpoint, SincePack, StreamFingerprint } from "../since.ts";
 
 const epoch = "2000-01-01T00:00:00Z";
-const terminal = new Set(["closed", "canceled"]);
 
 /** Initialize the real SDK in a disposable directory outside Git. */
 async function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "since-production-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  await init("delta", { defaults: true, author: "agent-a", agentGuidance: "skip" }, { cwd: root, pmRoot });
-  const client = { cwd: root, pmRoot };
-  /** Exercise the public builder with complete real tracker metadata. */
-  const pack = async (options: { from?: string; cursor?: string; tokenBudget?: number } = { from: epoch }) => buildSincePack(pmRoot, await readPmItems(pmRoot), terminal, { author: "agent-a", tokenBudget: 1_000_000, ...options });
-  return { root, pmRoot, client, pack, directory: join(pmRoot, SINCE_RETENTION.directory) };
+  const data = await sinceFixture(t, "since-production-", 1_000_000, epoch);
+  return { ...data, directory: join(data.pmRoot, SINCE_RETENTION.directory) };
 }
 
 /** Persist SDK-produced sparse history, including intentionally malformed legacy timestamp input. */
@@ -90,8 +82,7 @@ test("ordinary release prose stays below unblocked work while explicit handoffs 
 
 test("shared checkpoint inventories retain an idle agent through 199 polls and support 40000 streams", async (t) => {
   const f = await fixture(t);
-  const empty = emptyImportedDocument();
-  const entry = createHistoryEntry({ nowIso: epoch, author: "agent-a", op: "update", before: empty, after: empty });
+  const entry = emptyDeltaEvent();
   for (let index = 0; index < 1261; index++) writeFileSync(join(f.pmRoot, "history", `delta-scale-${index}.jsonl`), JSON.stringify(entry) + "\n");
   const first = await f.pack({ from: "2099-01-01T00:00:00Z" });
   assert.equal(typeof first.served_at, "string", "the response must expose its serving boundary");
@@ -177,13 +168,14 @@ test("graph events update reverse adjacency without full document scans and pres
     const value: unknown = originalGet.call(map, sentinel);
     if (value && typeof value === "object" && "title" in value && value.title === "Graph sentinel") fullScans++;
   }
+  const restore = () => { Map.prototype[Symbol.iterator] = originalIterator; Map.prototype.keys = originalKeys; };
   try {
     Map.prototype[Symbol.iterator] = function <K, V>(this: Map<K, V>): MapIterator<[K, V]> { count(this); return originalIterator.call(this) as MapIterator<[K, V]>; };
     Map.prototype.keys = function <K, V>(this: Map<K, V>): MapIterator<K> { count(this); return originalKeys.call(this) as MapIterator<K>; };
     const pack = await f.pack();
     assert.equal(pack.changes.filter((row) => row.op === "unblocked").length, 64);
     assert.ok(fullScans <= 1, `192 graph events caused ${fullScans} whole-document scans`);
-  } finally { Map.prototype[Symbol.iterator] = originalIterator; Map.prototype.keys = originalKeys; }
+  } finally { restore(); }
   const a = (await create({ title: "Shared waiter", author: "agent-a" }, f.client)).item.id;
   const b = (await create({ title: "Shared prerequisite", author: "agent-a" }, f.client)).item.id;
   await update(a, { dep: [`id=${b},kind=blocked_by`], author: "agent-a" }, f.client);
@@ -206,13 +198,14 @@ test("shared inventory corruption expires safely and invalid timestamp diagnosti
   const raw = readFileSync(join(f.directory, `${pack.cursor}.json`), "utf8");
   const stored = JSON.parse(raw) as Omit<Checkpoint, "streams"> & { streams: string };
   const path = join(f.directory, `i1_${stored.streams}.gz`);
+  const refusesCheckpoint = () => assert.rejects(f.pack({ cursor: pack.cursor }), (error: unknown) => error instanceof SinceError && error.code === "CURSOR_EXPIRED");
   for (const bytes of [Buffer.from("bad gzip"), gzipSync("[]")]) {
     writeFileSync(path, bytes);
-    await assert.rejects(f.pack({ cursor: pack.cursor }), (error: unknown) => error instanceof SinceError && error.code === "CURSOR_EXPIRED");
+    await refusesCheckpoint();
     assert.equal((await f.pack()).cursor, pack.cursor, "a fresh window repairs damaged inventory atomically");
   }
   rmSync(path);
-  await assert.rejects(f.pack({ cursor: pack.cursor }), (error: unknown) => error instanceof SinceError && error.code === "CURSOR_EXPIRED");
+  await refusesCheckpoint();
   assert.equal((await f.pack()).cursor, pack.cursor);
   const malformed = { ...stored, streams: "../outside", generation: 20 };
   const { served_at: _servedAt, ...identity } = malformed;

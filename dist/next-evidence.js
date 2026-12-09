@@ -1,25 +1,19 @@
 /** Stateless acquisition planning over explicit missing evidence and declared read costs. */
+import { compareCoordinates as compare, objectRecord as object, knownKeys as keys, protocolIdentifier as id, protocolErrorArgs } from "./protocol-values.js";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { encodeToon } from "@unbrained/pm-cli/sdk/testing";
-import { encodePmTableRows } from "@unbrained/pm-cli/sdk";
-import { PmCliError } from "@unbrained/pm-cli/sdk";
-import { readFreshnessJson } from "./freshness.js";
+import { encodePmTableRows, PmCliError } from "@unbrained/pm-cli/sdk";
+import { readProtocolJson } from "./freshness.js";
 /** Typed refusals are safe to render through the host CLI error boundary. */
 export class NextEvidenceError extends PmCliError {
     /** Corrective action that leaves tracker and source data untouched. */
     remedy;
     constructor(code, remedy) {
-        super(`${code}: ${remedy}`, 2, { code, nextSteps: [remedy] });
+        super(...protocolErrorArgs(code, remedy));
         this.remedy = remedy;
     }
 }
-/** Accept plain records, excluding arrays and null. */
-function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
-/** Reject unknown qualifiers rather than silently dropping a producer's constraints. */
-function keys(value, allowed) { return Object.keys(value).every((key) => allowed.includes(key)); }
-/** Public identifiers cannot be paths, commands or ambiguous whitespace aliases. */
-function id(value) { return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value); }
 /** Revision labels remain exact, including meaningful whitespace. */
 function revision(value) { return typeof value === "string" && value.length <= 256 && value.trim().length > 0; }
 /** Bound cost arithmetic below Number's safe-integer ceiling. */
@@ -55,16 +49,9 @@ export function parseNextEvidencePacket(value) {
     const packet = value;
     return { contract_revision: packet.contract_revision, missing: [...packet.missing].sort(), tool_call_tokens: packet.tool_call_tokens, reads: packet.reads.map((row) => ({ id: row.id, source: row.source, revision: row.revision, covers: [...row.covers].sort(), estimated_tokens: row.estimated_tokens + 0, estimated_tool_calls: row.estimated_tool_calls + 0 })).sort((a, b) => compare(a.id, b.id)) };
 }
-/** Use code-unit ordering, independent of locale. */
-function compare(a, b) { return Number(a > b) - Number(a < b); }
 /** Reuse the package's bounded stable-file reader, preserving typed path-free refusals. */
 export function readNextEvidenceJson(path) {
-    try {
-        return readFreshnessJson(path);
-    }
-    catch {
-        throw new NextEvidenceError("INPUT_UNAVAILABLE", "Supply a stable readable regular UTF-8 JSON file no larger than 262144 bytes.");
-    }
+    return readProtocolJson(path, () => new NextEvidenceError("INPUT_UNAVAILABLE", "Supply a stable readable regular UTF-8 JSON file no larger than 262144 bytes."));
 }
 /** Reject unrepresentable estimates and canonicalize signed zero before exposing numbers. */
 function outputInteger(value, minimum, maximum) {

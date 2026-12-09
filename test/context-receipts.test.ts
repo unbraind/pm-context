@@ -1,7 +1,8 @@
+import { installBuiltExtension as installBuiltFixture } from "./support/protocol.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, readdirSync, mkdirSync, rmSync, symlinkSync, writeFileSync, utimesSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -141,11 +142,7 @@ test("repeatable focus selectors keep every host-delivered id and section", asyn
 /** Install the shipped extension in a disposable tracker and expose its native CLI. */
 function installBuiltExtension(cwd: string, pmRoot: string) {
   const packageRoot = resolve(import.meta.dirname, "..");
-  const installedRoot = join(pmRoot, "extensions", "pm-context");
-  mkdirSync(installedRoot, { recursive: true });
-  cpSync(join(packageRoot, "manifest.json"), join(installedRoot, "manifest.json"));
-  cpSync(join(packageRoot, "dist"), join(installedRoot, "dist"), { recursive: true });
-  symlinkSync(join(packageRoot, "node_modules"), join(installedRoot, "node_modules"), "dir");
+  installBuiltFixture(pmRoot);
   const cli = join(packageRoot, "node_modules", "@unbrained", "pm-cli", "dist", "cli.js");
   return (args: string[]) => spawnSync(process.execPath, [cli, ...args], {
     cwd, encoding: "utf8", env: { ...process.env, PM_PATH: pmRoot, PM_AUTHOR: "integration-test" },
@@ -375,6 +372,7 @@ test("literal item matchers compile once per receipt and preserve exact fact ass
   const output = `## Focus\n${fragments.slice(0, 4).join("\n")}\n## Links\n${fragments.slice(4).join("\n")}\n## Focus\n${exact}\n`;
   const originalRegExp = globalThis.RegExp;
   const compiled: string[] = [];
+  const restore = () => { globalThis.RegExp = originalRegExp; };
   globalThis.RegExp = new Proxy(originalRegExp, {
     construct(target, args, newTarget) {
       if (typeof args[0] === "string" && args[0].startsWith("(?<![\\w-])")) compiled.push(args[0]);
@@ -405,7 +403,7 @@ test("literal item matchers compile once per receipt and preserve exact fact ass
     assert.deepEqual(json.receipt.facts.map((fact) => fact.item_ids), [[literalId], [], ["item-10"], [literalId], ["item-1"]]);
     assert.deepEqual(json.receipt.facts.map((fact) => fact.files), [[], [], [], ["src/literal.ts"], ["src/used.ts"]]);
   } finally {
-    globalThis.RegExp = originalRegExp;
+    restore();
   }
 });
 

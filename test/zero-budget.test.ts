@@ -1,8 +1,9 @@
+import { installBuiltExtension } from "./support/protocol.ts";
 import { testDepth } from "./support/depth.ts";
 import { removeBunFixture } from "./bun-fixture.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -59,9 +60,8 @@ test("zero remaining capacity is successful for every evidence producer and tran
 test("exact 512-byte receipt succeeds through installed Node and Bun CLI without Git", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "zero-budget-")); t.after(() => removeBunFixture(root));
   const pmRoot = join(root, "tracker"); await init("zero", { defaults: true, agentGuidance: "skip", author: "fixture" }, { cwd: root, pmRoot });
-  const packageRoot = resolve(import.meta.dirname, ".."); const extension = join(pmRoot, "extensions", "pm-context"); mkdirSync(extension, { recursive: true });
-  cpSync(join(packageRoot, "dist"), join(extension, "dist"), { recursive: true }); cpSync(join(packageRoot, "manifest.json"), join(extension, "manifest.json"));
-  symlinkSync(join(packageRoot, "node_modules"), join(extension, "node_modules"), "dir");
+  const packageRoot = resolve(import.meta.dirname, "..");
+  installBuiltExtension(pmRoot);
   const packet = join(root, "packet.json"); writeFileSync(packet, JSON.stringify({ criteria: [{ id: "A", text: "x".repeat(79), evidence: [] }], byte_budget: 512, format: "json" }));
   const noGit = join(root, "no-git"); mkdirSync(noGit);
   const bun = spawnSync("bun", ["-e", "process.stdout.write(process.execPath)"], { encoding: "utf8" }); assert.equal(bun.status, 0);
