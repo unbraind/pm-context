@@ -378,7 +378,7 @@ the release command does not establish whole-source 100/100/100/100.
 | `scripts/verify-release-publish-attestation.ts` | Included | Included |
 | `scripts/main-invocation.ts` | Included | Included |
 | `scripts/prepare-merge-driver.ts` | Outside configured scope | Included |
-| `scripts/verify-release-changelog-date.ts` | Included | Included |
+| `scripts/verify-release-changelog-date.ts` (launcher for `pm-ops/release-changelog-date`) | Included | Included |
 | `.agents/pm/verify-release-yaml.mjs` | Outside configured scope | Included |
 | `scripts/alert-on-release-failure.sh` | Unmeasured | Unmeasured |
 
