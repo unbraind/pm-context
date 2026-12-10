@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2026.12.10 - 2026-12-10
 
 ### Other
 
 - Use pm-ops' shared changelog date verifier export ([pm-context-shared-changelog-date](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-shared-changelog-date.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group across 1 directory with 2 updates ([#284](https://github.com/unbraind/pm-context/pull/284))
 
 ## 2026.12.9 - 2026-12-09
 
