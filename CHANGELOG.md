@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Use pm-ops' shared changelog date verifier export ([pm-context-shared-changelog-date](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-shared-changelog-date.toon))
+
 ## 2026.12.9 - 2026-12-09
 
 No changes.
