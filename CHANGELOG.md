@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.12 - 2026-12-12
+
+### Other
+
+- Adopt the canonical fleet ESLint and duplication gates ([pm-context-g87q](https://github.com/unbraind/pm-context/blob/main/.agents/pm/tasks/pm-context-g87q.toon))
+
+### Closed
+
+- Closed: Daily gated issue sync is failing ([pm-context-github-356cb2a080ed-276](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-github-356cb2a080ed-276.toon))
+- Closed: Daily Release workflow is failing ([pm-context-github-356cb2a080ed-263](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-github-356cb2a080ed-263.toon))
+
 ## 2026.12.11 - 2026-12-11
 
 ### Dependencies
