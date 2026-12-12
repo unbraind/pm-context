@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Clear the moderate glob advisories in the development dependency graph ([pm-context-ual0](https://github.com/unbraind/pm-context/blob/main/.agents/pm/tasks/pm-context-ual0.toon))
+
+### Dependencies
+
+- Bump the codeql-action group with 2 updates ([#291](https://github.com/unbraind/pm-context/pull/291))
+- Bump the pm-github-workflows group with 2 updates ([#292](https://github.com/unbraind/pm-context/pull/292))
+
 ## 2026.12.12 - 2026-12-12
 
 ### Other
