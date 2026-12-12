@@ -6,6 +6,10 @@
 
 - Clear the moderate glob advisories in the development dependency graph ([pm-context-ual0](https://github.com/unbraind/pm-context/blob/main/.agents/pm/tasks/pm-context-ual0.toon))
 
+### Other
+
+- Keep changelog:check in the form release preparation writes ([pm-context-l8n8](https://github.com/unbraind/pm-context/blob/main/.agents/pm/tasks/pm-context-l8n8.toon))
+
 ### Dependencies
 
 - Bump the codeql-action group with 2 updates ([#291](https://github.com/unbraind/pm-context/pull/291))
