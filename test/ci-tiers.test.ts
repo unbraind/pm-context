@@ -29,6 +29,34 @@ function workflow(name: string): Workflow {
 
 const extensions = ['mjs', 'cjs', 'js', 'jsx', 'ts', 'tsx', 'mts', 'cts', 'sh'];
 
+const releaseGateAction = 'unbraind/pm-ops/.github/actions/release-gate';
+
+/** Match both action calls and direct commands so stray gates cannot pass the contract. */
+function releaseGates(steps: Workflow['jobs'][string]['steps']) {
+  return steps.filter(step => step.uses?.startsWith(`${releaseGateAction}@`)
+    || /\b(?:npm|bun) run release:check\b/u.test(step.run ?? ''));
+}
+
+/** Require the original command and an unconditional Node setup before the isolated gate. */
+function assertIsolatedGate(steps: Workflow['jobs'][string]['steps'], condition: string, command: string): void {
+  const gates = releaseGates(steps).filter(step => step.if === condition);
+  assert.equal(gates.length, 1, `one gate for ${condition}`);
+  const [gate] = gates;
+  assert.match(gate.uses ?? '', /^unbraind\/pm-ops\/\.github\/actions\/release-gate@(?!0{40}$)[a-f0-9]{40}$/u);
+  assert.equal(gate.run, undefined);
+  assert.deepEqual(gate.with, { command });
+  const node = steps.find(step => step.uses?.startsWith('actions/setup-node@') && step.if === undefined);
+  assert.ok(node && steps.indexOf(node) < steps.indexOf(gate), `Node setup precedes ${command}`);
+  assert.equal(node.with?.['node-version'], '${{ matrix.node-version }}');
+}
+
+test('quick CI runs the original npm gate through the pinned action after Node setup', () => {
+  const ci = workflow('ci');
+  assert.equal(Object.values(ci.jobs).flatMap(job => releaseGates(job.steps)).length, 1);
+  assert.equal(ci.jobs.test.env?.PM_TEST_DEPTH, 'quick');
+  assertIsolatedGate(ci.jobs.test.steps, "steps.changes.outputs.code == 'true' && matrix.node-version == 26", 'npm run release:check');
+});
+
 test('deep jobs retain all four full gates without cancelling active runs', () => {
   const deep = workflow('ci-deep');
   assert.equal(deep.concurrency['cancel-in-progress'], false);
@@ -40,18 +68,27 @@ test('deep jobs retain all four full gates without cancelling active runs', () =
   assert.equal(job.env?.PM_TEST_TIME_SCALE, 3);
   assert.equal(job['timeout-minutes'], 120);
   assert.equal(job['runs-on'], "${{ vars.PM_LOCAL_DEEP != 'off' && fromJSON('[\"self-hosted\",\"pm-local\"]') || 'ubuntu-latest' }}");
-  const gates = job.steps.filter(step => /\b(?:npm|bun) run release:check\b/u.test(step.run ?? ''));
-  assert.equal(gates.length, 2);
+  assert.equal(Object.values(deep.jobs).flatMap(job => releaseGates(job.steps)).length, 2);
   for (const manager of ['npm', 'bun']) {
-    const selected = gates.filter(step => step.if === `matrix.package-manager == '${manager}'`);
-    assert.equal(selected.length, 1, `one full gate for ${manager}`);
-    assert.equal(selected[0].run, `${manager} run release:check`);
+    assertIsolatedGate(job.steps, `matrix.package-manager == '${manager}'`, `${manager} run release:check`);
   }
   const node = job.steps.find(step => step.uses?.startsWith('actions/setup-node@'));
   assert.equal(node?.with?.cache, "${{ runner.environment == 'github-hosted' && 'npm' || '' }}");
   const bun = job.steps.find(step => step.uses?.startsWith('oven-sh/setup-bun@'));
   assert.equal(bun?.if, "runner.environment == 'github-hosted'");
   assert.ok(job.steps.some(step => step.run === 'bun --version'));
+});
+
+test('release gates retain the native and c8 coverage thresholds', () => {
+  const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+    coverageGate: { thresholds: Record<string, number> };
+    c8: Record<string, number | boolean>;
+  };
+  assert.deepEqual(manifest.coverageGate.thresholds, { lines: 100, branches: 100, functions: 100 });
+  const { statements, branches, functions, lines, 'check-coverage': enabled } = manifest.c8;
+  assert.deepEqual({ statements, branches, functions, lines, enabled }, {
+    statements: 100, branches: 99.9, functions: 100, lines: 100, enabled: true,
+  });
 });
 
 test('every PR detector routes executable tracker and docs paths to code', () => {

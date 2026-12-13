@@ -1,0 +1,35 @@
+id: pm-context-github-356cb2a080ed-297
+title: Run the CI release gates through pm-ops's isolated release-gate action
+description: "GH issue #297: https://github.com/unbraind/pm-context/issues/297 · author @unbraind · created 2026-12-13T10:42:57Z · updated 2026-12-13T10:45:47Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-context#297","github_author:unbraind"
+created_at: "2026-12-13T10:42:57Z"
+updated_at: "2026-12-13T12:03:33.618Z"
+author: pm-github
+comments[4]{created_at,author,text}:
+  "2026-12-13T11:58:36.943Z",codex-agent,"Reproduced all three unwrapped workflow commands in disposable packages. Quick npm, Deep npm and Deep Bun each returned exit 0 and 42 as directed and retained witnesses in the inherited temp, npm cache and Bun cache on both outcomes. The checkout retained build and coverage witnesses. Plan: pass the commands byte-for-byte to the pinned pm-ops action and extend the CI tier contracts. Peer adoption is already tracked in pm-ops#465."
+  "2026-12-13T12:01:43.282Z",codex-agent,"Disposable reverts: each of the three direct gate restorations and each command drift failed one tier test; a floating pin failed both tier tests; conditional or late Node setup failed one test each in Quick and Deep; lowering either the native or c8 branch threshold failed the threshold test. In the exact pinned action copy, skipping cleanup only on exit 0 failed both success fixtures; skipping cleanup only on exit 42 failed both failure fixtures. Restored action passed 4/4 fixtures, preserving status, build and coverage while reclaiming scratch and emitting one storage summary per invocation."
+  "2026-12-13T12:02:39.618Z",codex-agent,"Targeted gates: 41/41 tests passed across CI tiers, CodeQL pins, identity/privacy, quality gates, release workflow, changelog date, attestation, release alerts and release runtime version. The pinned PM linked command passed 6/6 in a disposable tracker. Node 22.18.0 and 26.13.0 each passed 6/6 workflow and 4/4 action proofs. Typecheck, test typecheck, lint, duplication (0 clone pairs), and standalone date and publish-attestation checks passed. Parsing both old and new workflows confirmed the three command strings are byte-identical and every other workflow field matches. The full npm/Bun release and coverage gates remain on their configured CI events and thresholds."
+  "2026-12-13T12:03:33.617Z",codex-agent,"Strict tracker health with required merge drivers passed with an isolated home and Git configuration. The regular local profile reports the same pm-github host-version skew on the baseline and this branch, already tracked by pm-context-595f. Both baseline and branch show the same advisory codes."
+files[4]{path,scope}:
+  .github/workflows/ci-deep.yml,project
+  .github/workflows/ci.yml,project
+  test/ci-release-gate.proof.ts,project
+  test/ci-tiers.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/ci-tiers.test.ts,project,codex-agent,"2026-12-13T12:01:41.609Z",local_mutation,ci/release-gate-action-1213
+docs[1]{path,scope}:
+  docs/ci-tiers.md,project
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2026-12-13T10:42:57Z"
+github_link_only: false
+github_number: 297
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2026-12-13T10:45:47Z"
+github_url: "https://github.com/unbraind/pm-context/issues/297"
+body: "Pilot for unbraind/pm-ops#462. pm-context's Quick and Deep CI call the release checks directly with the runner's inherited temp and package-manager caches, so their scratch survives the step. pm-ops#460 and #466 added a composite action, `unbraind/pm-ops/.github/actions/release-gate`, which gives each gate invocation its own temp and npm/Bun caches, reclaims them on success and failure, preserves the gate status, build outputs and coverage evidence, and reports a bounded byte and inode summary.\n\nAcceptance:\n- Quick npm and Deep npm/Bun release gates use `unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # v-main-466`, pinned by full SHA. Commands stay byte-identical.\n- setup-node runs before the action in every job, including Bun legs.\n- A workflow regression test covers the wiring, and a disposable-fixture run shows reclamation on both exit 0 and non-zero.\n- Coverage thresholds and gate results are unchanged.\n\npm-github and pm-changelog follow after this pilot (unbraind/pm-ops#465)."

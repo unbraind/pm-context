@@ -101,7 +101,9 @@ jobs:
 
       - name: Full release gate with npm
         if: matrix.package-manager == 'npm'
-        run: npm run release:check
+        uses: unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # pm-ops main #466
+        with:
+          command: npm run release:check
 
       - name: Production dependency audit
         run: npm run audit:prod
@@ -123,4 +125,6 @@ jobs:
 
       - name: Full release gate with Bun
         if: matrix.package-manager == 'bun'
-        run: bun run release:check
+        uses: unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # pm-ops main #466
+        with:
+          command: bun run release:check
