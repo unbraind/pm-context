@@ -2,12 +2,17 @@ id: pm-context-github-356cb2a080ed-297
 title: Run the CI release gates through pm-ops's isolated release-gate action
 description: "GH issue #297: https://github.com/unbraind/pm-context/issues/297 · author @unbraind · created 2026-12-13T10:42:57Z · updated 2026-12-13T10:45:47Z"
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-context#297","github_author:unbraind"
 created_at: "2026-12-13T10:42:57Z"
-updated_at: "2026-12-13T12:03:33.618Z"
+updated_at: "2026-12-13T12:15:06.191Z"
+closed_at: "2026-12-13T12:15:06.141Z"
+completed_at: "2026-12-13T12:15:06.141Z"
 author: pm-github
+resolution: Implemented and merged in #298 (36a6266).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #298 as 36a6266; checks successful at head 253b179: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26)."
 comments[4]{created_at,author,text}:
   "2026-12-13T11:58:36.943Z",codex-agent,"Reproduced all three unwrapped workflow commands in disposable packages. Quick npm, Deep npm and Deep Bun each returned exit 0 and 42 as directed and retained witnesses in the inherited temp, npm cache and Bun cache on both outcomes. The checkout retained build and coverage witnesses. Plan: pass the commands byte-for-byte to the pinned pm-ops action and extend the CI tier contracts. Peer adoption is already tracked in pm-ops#465."
   "2026-12-13T12:01:43.282Z",codex-agent,"Disposable reverts: each of the three direct gate restorations and each command drift failed one tier test; a floating pin failed both tier tests; conditional or late Node setup failed one test each in Quick and Deep; lowering either the native or c8 branch threshold failed the threshold test. In the exact pinned action copy, skipping cleanup only on exit 0 failed both success fixtures; skipping cleanup only on exit 42 failed both failure fixtures. Restored action passed 4/4 fixtures, preserving status, build and coverage while reclaiming scratch and emitting one storage summary per invocation."
@@ -22,6 +27,7 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=2 test/ci-tiers.test.ts,project,codex-agent,"2026-12-13T12:01:41.609Z",local_mutation,ci/release-gate-action-1213
 docs[1]{path,scope}:
   docs/ci-tiers.md,project
+close_reason: "Delivered by #298 \"Isolate Quick and Deep CI release gate scratch\" (merged as 36a6266). Checks successful at the PR head 253b179: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26)."
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-12-13T10:42:57Z"
