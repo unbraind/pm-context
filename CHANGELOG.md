@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Run the CI release gates through pm-ops's isolated release-gate action ([pm-context-github-356cb2a080ed-297](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-github-356cb2a080ed-297.toon))
+
 ## 2026.12.13 - 2026-12-13
 
 ### Security
