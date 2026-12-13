@@ -1,14 +1,14 @@
 id: pm-context-github-356cb2a080ed-297
 title: Run the CI release gates through pm-ops's isolated release-gate action
-description: "GH issue #297: https://github.com/unbraind/pm-context/issues/297 · author @unbraind · created 2026-12-13T10:42:57Z · updated 2026-12-13T10:45:47Z"
+description: "GH issue #297: https://github.com/unbraind/pm-context/issues/297 · author @unbraind · state reason completed · created 2026-12-13T10:42:57Z · updated 2026-12-13T12:13:16Z"
 type: Issue
 status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-context#297","github_author:unbraind"
 created_at: "2026-12-13T10:42:57Z"
-updated_at: "2026-12-13T12:15:06.191Z"
-closed_at: "2026-12-13T12:15:06.141Z"
-completed_at: "2026-12-13T12:15:06.141Z"
+updated_at: "2026-12-13T14:30:57.715Z"
+closed_at: "2026-12-13T12:13:16Z"
+completed_at: "2026-12-13T12:13:16Z"
 author: pm-github
 resolution: Implemented and merged in #298 (36a6266).
 expected_result: The change described by this item is on main.
@@ -27,15 +27,15 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=2 test/ci-tiers.test.ts,project,codex-agent,"2026-12-13T12:01:41.609Z",local_mutation,ci/release-gate-action-1213
 docs[1]{path,scope}:
   docs/ci-tiers.md,project
-close_reason: "Delivered by #298 \"Isolate Quick and Deep CI release gate scratch\" (merged as 36a6266). Checks successful at the PR head 253b179: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26)."
-github_close_reason: ""
-github_closed_at: ""
+close_reason: "Closed on GitHub as completed on 2026-12-13T12:13:16Z; closing PR https://github.com/unbraind/pm-context/pull/298 (\"Isolate Quick and Deep CI release gate scratch\")"
+github_close_reason: "Closed on GitHub as completed on 2026-12-13T12:13:16Z; closing PR https://github.com/unbraind/pm-context/pull/298 (\"Isolate Quick and Deep CI release gate scratch\")"
+github_closed_at: "2026-12-13T12:13:16Z"
 github_created_at: "2026-12-13T10:42:57Z"
 github_link_only: false
 github_number: 297
 github_release: ""
-github_state: open
-github_state_reason: unspecified
-github_updated_at: "2026-12-13T10:45:47Z"
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-13T12:13:16Z"
 github_url: "https://github.com/unbraind/pm-context/issues/297"
-body: "Pilot for unbraind/pm-ops#462. pm-context's Quick and Deep CI call the release checks directly with the runner's inherited temp and package-manager caches, so their scratch survives the step. pm-ops#460 and #466 added a composite action, `unbraind/pm-ops/.github/actions/release-gate`, which gives each gate invocation its own temp and npm/Bun caches, reclaims them on success and failure, preserves the gate status, build outputs and coverage evidence, and reports a bounded byte and inode summary.\n\nAcceptance:\n- Quick npm and Deep npm/Bun release gates use `unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # v-main-466`, pinned by full SHA. Commands stay byte-identical.\n- setup-node runs before the action in every job, including Bun legs.\n- A workflow regression test covers the wiring, and a disposable-fixture run shows reclamation on both exit 0 and non-zero.\n- Coverage thresholds and gate results are unchanged.\n\npm-github and pm-changelog follow after this pilot (unbraind/pm-ops#465)."
+body: "Pilot for unbraind/pm-ops#462. pm-context's Quick and Deep CI call the release checks directly with the runner's inherited temp and package-manager caches, so their scratch survives the step. pm-ops#460 and #466 added a composite action, `unbraind/pm-ops/.github/actions/release-gate`, which gives each gate invocation its own temp and npm/Bun caches, reclaims them on success and failure, preserves the gate status, build outputs and coverage evidence, and reports a bounded byte and inode summary.\n\nAcceptance:\n- Quick npm and Deep npm/Bun release gates use `unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # v-main-466`, pinned by full SHA. Commands stay byte-identical.\n- setup-node runs before the action in every job, including Bun legs.\n- A workflow regression test covers the wiring, and a disposable-fixture run shows reclamation on both exit 0 and non-zero.\n- Coverage thresholds and gate results are unchanged.\n\npm-github and pm-changelog follow after this pilot (unbraind/pm-ops#465).\n\n---\n\n### GitHub comments (1)\n\n> **@coderabbitai[bot]** (2026-12-13T10:45:47Z)\n>\n> <!-- coderabbit-ai-generated:v1 -->\n> \n> <!-- This is an auto-generated issue plan by CodeRabbit -->\n> <details>\n> <summary>🔗 Related PRs</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> unbraind/pm-context#164 - Add resumable since delta packs for agent sessions [merged]\n> </dd>\n> </dl>\n> </details>\n> \n> ---\n> <details>\n> <summary>📝 Issue Planner</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> <sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n> \n> - [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n> </dd>\n> </dl>\n> </details>\n> \n> \n> ---\n> <details>\n> <summary> 🧪 Issue enrichment is currently in open beta.</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> \n> You can configure auto-planning by selecting labels in the issue_enrichment configuration.\n> \n> To disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n> ```yaml\n> issue_enrichment:\n>   auto_enrich:\n>     enabled: false\n> ```\n> </dd>\n> </dl>\n> </details>\n> \n> 💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!"
