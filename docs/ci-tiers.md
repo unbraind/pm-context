@@ -25,6 +25,15 @@ Run the canonical gates separately with `npm run lint` and
 `npm run duplication`. Both run from `release:check` after typecheck, with
 lint before duplication. PR Node 26 runs the npm release gate, and deep jobs
 run it with npm or Bun. Node 22 PR CI runs `npm test` without coverage, changelog or packing.
+All three release-gate steps call the SHA-pinned pm-ops `release-gate` action
+after Node setup. The action gives each invocation its own temporary directory
+and npm and Bun caches, reclaims them on success or failure, and reports scratch
+bytes and inodes. The gate's exit status, build output and coverage stay with
+the caller.
+On Linux, run `node test/ci-release-gate.proof.ts "$action_dir"` with
+`action_dir` pointing to the release-gate action directory from the workflow's
+pinned commit. The proof uses disposable npm and Bun packages to check cleanup,
+exit status, storage reporting, and retained checkout artifacts on both outcomes.
 
 The docs/tracker path runs only dependency installation, strict health and
 changelog verification. Change detection compares PR base/head with NUL delimiters
@@ -43,8 +52,9 @@ Each matrix job executes exactly one original npm or Bun full release gate at
 `PM_TEST_DEPTH=full` and `PM_TEST_TIME_SCALE=3`, with a 120-minute timeout.
 Per-ref concurrency preserves the active run and retains one pending run.
 The controller-owned `PM_LOCAL_DEEP` variable routes jobs to `[self-hosted, pm-local]`
-unless set to `off`, which selects `ubuntu-latest`. Local runners reuse persistent
-npm cache and preinstalled Bun; hosted runners use setup-node caching and setup-bun.
+unless set to `off`, which selects `ubuntu-latest`. For dependency setup, local
+runners use their persistent npm cache and preinstalled Bun. Hosted runners use
+setup-node caching and setup-bun. The release-gate invocations use their own caches.
 Every deep job logs its Bun version. No release or issue-sync workflows changed.
 
 `test/support/depth.ts` uses the pilot's deterministic one-tenth prefix with a
