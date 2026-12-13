@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.13 - 2026-12-13
 
 ### Security
 
@@ -12,6 +12,7 @@
 
 ### Dependencies
 
+- Bump unbraind/pm-ops/.github/workflows/daily-release.yml ([#256](https://github.com/unbraind/pm-context/pull/256))
 - Bump the codeql-action group with 2 updates ([#291](https://github.com/unbraind/pm-context/pull/291))
 - Bump the pm-github-workflows group with 2 updates ([#292](https://github.com/unbraind/pm-context/pull/292))
 
