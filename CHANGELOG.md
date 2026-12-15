@@ -78,7 +78,7 @@ No changes.
 
 - Bump the pm-toolchain group with 3 updates ([#270](https://github.com/unbraind/pm-context/pull/270))
 
-## 2026.11.30 - 2026-12-01
+## 2026.11.30 - 2026-11-30
 
 ### Fixed
 
@@ -127,7 +127,7 @@ No changes.
 
 No changes.
 
-## 2026.11.16 - 2026-11-17
+## 2026.11.16 - 2026-11-16
 
 No changes.
 
