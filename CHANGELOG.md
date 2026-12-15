@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.15 - 2026-12-15
+
+### Dependencies
+
+- Bump the dependencies group with 2 updates ([#303](https://github.com/unbraind/pm-context/pull/303))
+
 ## 2026.12.14 - 2026-12-14
 
 ### Fixed
