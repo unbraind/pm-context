@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Restore the published release changelog sections ([pm-context-6mw9](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-6mw9.toon))
+
 ## 2026.12.15 - 2026-12-15
 
 ### Dependencies
