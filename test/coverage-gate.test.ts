@@ -14,10 +14,10 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempDirectory } from "./support/tracker.ts";
 
 import { runCoverageGate, runScriptEntry } from "../scripts/coverage-gate.ts";
@@ -51,17 +51,17 @@ function nodeCommand(path: string) {
 }
 
 /** Run the script as an entry point without allowing it to terminate the test process. */
-function entryExitCode(dir: string, entry: string): number | undefined {
-  const savedArgv1 = process.argv[1];
+function entryExitCode(dir: string, entry: string, mode?: string): number | undefined {
+  const savedArgv = process.argv;
   const savedExit = process.exit;
   let exitCode: number | undefined;
-  process.argv[1] = entry;
+  process.argv = [process.execPath, entry, ...(mode ? [mode] : [])];
   process.exit = ((code?: number) => { exitCode = code; }) as typeof process.exit;
   try {
     runScriptEntry(dir);
     return exitCode;
   } finally {
-    process.argv[1] = savedArgv1;
+    process.argv = savedArgv;
     process.exit = savedExit;
   }
 }
@@ -604,6 +604,91 @@ test("coverage gate reports a missing coverage report when the runner exits 0 bu
 // ---------------------------------------------------------------------------
 // Script entry point — the module runs the gate when executed directly
 // ---------------------------------------------------------------------------
+
+test("coverage launcher bounds c8 merging and invalidates reports after a threshold miss", (t) => {
+  const dir = tempDirectory(t, "cg-bounded-reporter-");
+  const c8Config = {
+    all: true,
+    include: ["sample.ts"],
+    "reports-dir": "coverage/c8",
+    reporter: ["text", "json-summary", "json"],
+    "check-coverage": true,
+    statements: 100,
+    lines: 100,
+    functions: 100,
+    branches: 99.9,
+  };
+  writeFileSync(join(dir, "package.json"), JSON.stringify({
+    type: "module",
+    c8: c8Config,
+    coverageGate: { sources: ["sample.ts"], tests: ["test/*.test.ts"], thresholds: noMinimum },
+  }));
+  writeSource(dir, "sample", "export function choose(value: boolean) { return value ? 1 : 0; }\n");
+  mkdirSync(join(dir, "scripts"));
+  mkdirSync(join(dir, "test"));
+  const ranges = Array.from({ length: 80_000 }, (_, offset) => ({
+    startOffset: offset, endOffset: offset + 1, count: offset % 2,
+  }));
+  writeFileSync(join(dir, "noise.json"), JSON.stringify({ result: [{
+    scriptId: "1", url: "node:coverage-fixture-unmeasured",
+    functions: [{ functionName: "unmeasured", isBlockCoverage: true, ranges: [
+      { startOffset: 0, endOffset: ranges.length, count: 1 }, ...ranges,
+    ] }],
+  }] }));
+  writeFileSync(join(dir, "scripts", "coverage-gate.ts"), [
+    'import { linkSync } from "node:fs";',
+    'import { join } from "node:path";',
+    `import { runCoverageGate } from ${JSON.stringify(pathToFileURL(scriptPath).href)};`,
+    'process.exitCode = runCoverageGate(process.cwd());',
+    'const counters = process.env.NODE_V8_COVERAGE;',
+    'for (let index = 0; counters && index < 24; index++) {',
+    '  linkSync("noise.json", join(counters, `noise-${index}.json`));',
+    '}',
+    '',
+  ].join("\n"));
+  /** Build one test case that exercises a single branch of the fixture. */
+  const fixtureTest = (value: boolean, expected: number) => [
+    'import assert from "node:assert/strict";',
+    'import test from "node:test";',
+    'import { choose } from "../sample.ts";',
+    `test("covers its branch", () => assert.equal(choose(${value}), ${expected}));`,
+    '',
+  ].join("\n");
+  writeFileSync(join(dir, "test", "left.test.ts"), fixtureTest(true, 1));
+  const rightTest = join(dir, "test", "right.test.ts");
+  writeFileSync(rightTest, fixtureTest(false, 0));
+  const parentCounters = join(dir, "parent-counters");
+  mkdirSync(parentCounters);
+  const parentReport = join(parentCounters, "coverage-parent.json");
+  writeFileSync(parentReport, '{"result":[]}');
+  const oldParentCounters = process.env.NODE_V8_COVERAGE;
+  const oldNodeOptions = process.env.NODE_OPTIONS;
+  process.env.NODE_V8_COVERAGE = parentCounters;
+  process.env.NODE_OPTIONS = `${oldNodeOptions ?? ""} --max-old-space-size=64`.trim();
+  try {
+    assert.equal(entryExitCode(dir, scriptPath, "--c8"), 0);
+    assert.ok(existsSync(parentReport), "the nested launcher must preserve its parent's raw counters");
+    const reports = ["c8/coverage-summary.json", "c8/coverage-final.json", "lcov.info"];
+    for (const report of reports) assert.equal(existsSync(join(dir, "coverage", report)), true, report);
+    rmSync(rightTest);
+    try {
+      assert.equal(entryExitCode(dir, scriptPath, "--c8"), 1);
+      for (const report of reports) assert.equal(existsSync(join(dir, "coverage", report)), false, report);
+    } finally {
+      writeFileSync(rightTest, fixtureTest(false, 0));
+    }
+    assert.equal(entryExitCode(dir, scriptPath, "--c8"), 0);
+    // A reporter terminated by a signal must invalidate the last good run too.
+    writeFileSync(join(dir, "scripts", "coverage-gate.ts"), 'process.kill(process.ppid, "SIGKILL");\n');
+    assert.equal(entryExitCode(dir, scriptPath, "--c8"), 1);
+    for (const report of reports) assert.equal(existsSync(join(dir, "coverage", report)), false, report);
+  } finally {
+    if (oldParentCounters === undefined) delete process.env.NODE_V8_COVERAGE;
+    else process.env.NODE_V8_COVERAGE = oldParentCounters;
+    if (oldNodeOptions === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = oldNodeOptions;
+  }
+});
 
 test("runScriptEntry runs the gate and exits when argv[1] matches the script path", async (t) => {
   const dir = tempDirectory(t, "cg-entry-fn-");
