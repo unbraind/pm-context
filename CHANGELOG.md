@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026.12.16 - 2026-12-15
 
 ### Other
 
 - Restore the published release changelog sections ([pm-context-6mw9](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-6mw9.toon))
+
+### Dependencies
+
+- Bump eslint ([#308](https://github.com/unbraind/pm-context/pull/308))
+- Bump the pm-toolchain group with 2 updates ([#307](https://github.com/unbraind/pm-context/pull/307))
 
 ## 2026.12.15 - 2026-12-15
 
