@@ -619,6 +619,7 @@ test("coverage launcher bounds c8 merging and invalidates reports after a thresh
     branches: 99.9,
   };
   writeFileSync(join(dir, "package.json"), JSON.stringify({
+    type: "module",
     c8: c8Config,
     coverageGate: { sources: ["sample.ts"], tests: ["test/*.test.ts"], thresholds: noMinimum },
   }));
@@ -645,6 +646,7 @@ test("coverage launcher bounds c8 merging and invalidates reports after a thresh
     '}',
     '',
   ].join("\n"));
+  /** Build one test case that exercises a single branch of the fixture. */
   const fixtureTest = (value: boolean, expected: number) => [
     'import assert from "node:assert/strict";',
     'import test from "node:test";',
@@ -655,10 +657,17 @@ test("coverage launcher bounds c8 merging and invalidates reports after a thresh
   writeFileSync(join(dir, "test", "left.test.ts"), fixtureTest(true, 1));
   const rightTest = join(dir, "test", "right.test.ts");
   writeFileSync(rightTest, fixtureTest(false, 0));
+  const parentCounters = join(dir, "parent-counters");
+  mkdirSync(parentCounters);
+  const parentReport = join(parentCounters, "coverage-parent.json");
+  writeFileSync(parentReport, '{"result":[]}');
+  const oldParentCounters = process.env.NODE_V8_COVERAGE;
   const oldNodeOptions = process.env.NODE_OPTIONS;
+  process.env.NODE_V8_COVERAGE = parentCounters;
   process.env.NODE_OPTIONS = `${oldNodeOptions ?? ""} --max-old-space-size=64`.trim();
   try {
     assert.equal(entryExitCode(dir, scriptPath, "--c8"), 0);
+    assert.ok(existsSync(parentReport), "the nested launcher must preserve its parent's raw counters");
     const reports = ["c8/coverage-summary.json", "c8/coverage-final.json", "lcov.info"];
     for (const report of reports) assert.equal(existsSync(join(dir, "coverage", report)), true, report);
     rmSync(rightTest);
@@ -674,6 +683,8 @@ test("coverage launcher bounds c8 merging and invalidates reports after a thresh
     assert.equal(entryExitCode(dir, scriptPath, "--c8"), 1);
     for (const report of reports) assert.equal(existsSync(join(dir, "coverage", report)), false, report);
   } finally {
+    if (oldParentCounters === undefined) delete process.env.NODE_V8_COVERAGE;
+    else process.env.NODE_V8_COVERAGE = oldParentCounters;
     if (oldNodeOptions === undefined) delete process.env.NODE_OPTIONS;
     else process.env.NODE_OPTIONS = oldNodeOptions;
   }

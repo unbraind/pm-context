@@ -485,7 +485,8 @@ function runC8Gate(rootDir: string): number {
   const reports = [join(rootDir, "coverage", "c8"), join(rootDir, "coverage", "lcov.info")];
   for (const report of reports) rmSync(report, { recursive: true, force: true });
   const c8 = createRequire(import.meta.url).resolve("c8/bin/c8.js");
-  const { NODE_V8_COVERAGE: _parentCoverage, ...cleanEnv } = process.env;
+  // Node forwards the parent coverage directory when this key is omitted.
+  const cleanEnv = { ...process.env, NODE_V8_COVERAGE: "" };
   const result = spawnSync(process.execPath, [c8, "--merge-async", process.execPath, "scripts/coverage-gate.ts"], {
     cwd: rootDir,
     env: cleanEnv,
