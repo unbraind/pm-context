@@ -2,12 +2,17 @@ id: pm-context-bo0r
 title: Use incremental c8 coverage merging
 description: ""
 type: Task
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-ops#492"
 created_at: "2026-12-16T03:51:26.121Z"
-updated_at: "2026-12-16T04:30:36.354Z"
+updated_at: "2026-12-16T04:54:32.528Z"
+closed_at: "2026-12-16T04:54:32.439Z"
+completed_at: "2026-12-16T04:54:32.439Z"
 author: codex-agent
+resolution: Implemented and merged in #311 (cb5043c).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #311 as cb5043c; checks successful at head 7f079b4: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26)."
 comments[7]{created_at,author,text}:
   "2026-12-16T03:51:52.810Z",codex-agent,"Trace shows both package managers use the same c8 invocation. Capture the selected Node tests once, replay both reporter modes with the same configuration, and test the constrained reporter and threshold failure on a disposable fixture."
   "2026-12-16T04:00:28.499Z",codex-agent,"Baseline reproduction on Node 24.19.0 and c8 12.0.0: the fixture batch reporter exhausted a 64 MiB old-space budget on excluded raw V8 reports. Incremental mode finished on the same inputs. Focused fixture passes in a disposable copy. The package-wide reporter replay remains separate from the release gate."
@@ -38,4 +43,5 @@ tests[2]:
       source_ref: perf/c8-incremental-1216
 docs[1]{path,scope,note}:
   docs/ci-tiers.md,project,Release gate coverage and CI topology
+close_reason: "Delivered by #311 \"Merge c8 coverage counters incrementally\" (merged as cb5043c). Checks successful at the PR head 7f079b4: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26)."
 body: "Package rollout for https://github.com/unbraind/pm-ops/issues/508 and https://github.com/unbraind/pm-ops/issues/492. Compare the existing npm and Bun coverage path on one V8 capture and verify threshold failure invalidates fixture reports."
