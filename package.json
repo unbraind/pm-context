@@ -29,7 +29,7 @@
     "prepublishOnly": "npm run release:check",
     "prepare": "node scripts/prepare-merge-driver.ts",
     "merge:install": "pm merge install",
-    "coverage": "npm run build && npm run build:test && c8 node scripts/coverage-gate.ts",
+    "coverage": "npm run build && npm run build:test && node scripts/coverage-gate.ts --c8",
     "docstring": "node scripts/docstring-gate.ts",
     "verify:release-changelog-date": "node scripts/verify-release-changelog-date.ts",
     "release:alert": "bash scripts/alert-on-release-failure.sh",

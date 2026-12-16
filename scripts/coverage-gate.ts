@@ -36,6 +36,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -479,6 +480,24 @@ export function runCoverageGate(
 // Script entry point — run the gate when executed directly, not when imported.
 // ---------------------------------------------------------------------------
 
+/** Runs the npm and Bun c8 launcher and discards both reports on any failure. */
+function runC8Gate(rootDir: string): number {
+  const reports = [join(rootDir, "coverage", "c8"), join(rootDir, "coverage", "lcov.info")];
+  for (const report of reports) rmSync(report, { recursive: true, force: true });
+  const c8 = createRequire(import.meta.url).resolve("c8/bin/c8.js");
+  const { NODE_V8_COVERAGE: _parentCoverage, ...cleanEnv } = process.env;
+  const result = spawnSync(process.execPath, [c8, "--merge-async", process.execPath, "scripts/coverage-gate.ts"], {
+    cwd: rootDir,
+    env: cleanEnv,
+    stdio: "inherit",
+  });
+  const status = result.status ?? 1;
+  if (status !== 0) {
+    for (const report of reports) rmSync(report, { recursive: true, force: true });
+  }
+  return status;
+}
+
 const repoRoot = resolve(import.meta.dirname, "..");
 
 /**
@@ -487,6 +506,9 @@ const repoRoot = resolve(import.meta.dirname, "..");
  * suite), the `process.argv[1]` guard is false and the function returns without
  * calling `process.exit`, so tests can import and exercise every other path
  * without the module terminating the test process.
+ *
+ * The `--c8` entry used by package scripts wraps the native gate and applies
+ * the manifest's c8 thresholds and report settings.
  *
  * The `rootDir` parameter defaults to the script's own parent directory (the
  * package root). Tests pass a fixture directory and mock `process.exit` so the
@@ -499,7 +521,7 @@ const repoRoot = resolve(import.meta.dirname, "..");
 export function runScriptEntry(rootDir: string = repoRoot): void {
   const entry = process.argv[1];
   if (entry && existsSync(entry) && realpathSync(resolve(entry)) === realpathSync(fileURLToPath(import.meta.url))) {
-    process.exit(runCoverageGate(rootDir));
+    process.exit(process.argv[2] === "--c8" ? runC8Gate(rootDir) : runCoverageGate(rootDir));
   }
 }
 

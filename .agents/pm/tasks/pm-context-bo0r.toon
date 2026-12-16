@@ -1,0 +1,39 @@
+id: pm-context-bo0r
+title: Use incremental c8 coverage merging
+description: ""
+type: Task
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-ops#492"
+created_at: "2026-12-16T03:51:26.121Z"
+updated_at: "2026-12-16T04:12:05.930Z"
+author: codex-agent
+comments[5]{created_at,author,text}:
+  "2026-12-16T03:51:52.810Z",codex-agent,"Trace shows both package managers use the same c8 invocation. Capture the selected Node tests once, replay both reporter modes with the same configuration, and test the constrained reporter and threshold failure on a disposable fixture."
+  "2026-12-16T04:00:28.499Z",codex-agent,"Baseline reproduction on Node 24.19.0 and c8 12.0.0: the fixture batch reporter exhausted a 64 MiB old-space budget on excluded raw V8 reports. Incremental mode finished on the same inputs. Focused fixture passes in a disposable copy. The package-wide reporter replay remains separate from the release gate."
+  "2026-12-16T04:11:51.564Z",codex-agent,"Node 24.19.0 and c8 12.0.0. One quick-depth V8 capture from 458/458 tests (0 failed, 0 skipped), with 523 raw reports (1649.6 MiB). GNU time sampled the reporter three times per mode with the same inputs and options except merge mode. The reported values are medians. The capture used every configured test file. Both reporter modes used an 8 GiB old-space limit. Wall time 63.38 → 47.48 s. Peak RSS 2,761,548 → 348,700 KiB. Lines 100% (5,998/5,998). Branches 99.96% (2,917/2,918) → 99.96% (2,923/2,924). Functions 100% (264/264). Statements 100% (5,998/5,998). Source inventory (24) is the same in both modes: answer-reduction.ts, claim-resume.ts, context-receipts.ts, context-usage.ts, evidence-packing.ts, file-focus.ts, freshness.ts, index.ts, next-evidence.ts, protocol-values.ts, scripts/coverage-gate.ts, scripts/docstring-gate.ts, scripts/duplication-gate.ts, scripts/lint.ts, scripts/main-invocation.ts, scripts/prepare-merge-driver.ts, scripts/prepare-release-version.ts, scripts/verify-release-changelog-date.ts, scripts/verify-release-publish-attestation.ts, shared-evidence.ts, since.ts, suggested-command.ts, task-phase.ts, witnesses.ts. Reporter formats in both modes: text, coverage-final.json, coverage-summary.json. Per-source counter differences appear in context-usage.ts, index.ts, scripts/prepare-merge-driver.ts."
+  "2026-12-16T04:11:56.023Z",codex-agent,"test/coverage-gate.test.ts exercises a real reporter with a 64 MiB old-space cap and two test processes. Reverting only the merge flag exhausted the batch reporter heap and failed the test. Removing one fixture test reduced branches to 66.66% against 99.9%, returned exit 1 and invalidated the reports. Restoring it returned exit 0 and regenerated the reports. Disabling threshold cleanup retained an invalid report and failed the same test. The wrapper also invalidates reports after a signal."
+  "2026-12-16T04:11:58.704Z",codex-agent,"Local npm run typecheck, npm run lint, npm run build and npm run build:test passed. Pinned pm test --run --progress passed 88/88 targeted tests and 4/4 identity tests with zero skips. Local production coverage and release gate execution is reserved for CI."
+files[3]{path,scope,note}:
+  package.json,project,Shared npm and Bun coverage entry point
+  scripts/coverage-gate.ts,project,c8 reporter launch and failure propagation
+  test/coverage-gate.test.ts,project,Real reporter fixture
+tests[2]:
+  - command: node --test --test-concurrency=2 test/identity-audit.test.ts
+    scope: project
+    provenance:
+      author: codex-agent
+      created_at: "2026-12-16T04:02:52.440Z"
+      source_kind: local_mutation
+      source_ref: perf/c8-incremental-1216
+  - command: node --test --test-concurrency=2 test/alert-on-release-failure.test.ts test/ci-tiers.test.ts test/coverage-gate.test.ts test/docstring-gate.test.ts test/list-all-completeness.test.ts test/prepare-merge-driver.test.ts test/quality-gates.test.ts test/release-runtime-version.test.ts test/release-workflow.test.ts test/verify-release-changelog-date.test.ts test/verify-release-publish-attestation.test.ts
+    scope: project
+    timeout_seconds: 900
+    provenance:
+      author: codex-agent
+      created_at: "2026-12-16T04:03:11.797Z"
+      source_kind: local_mutation
+      source_ref: perf/c8-incremental-1216
+docs[1]{path,scope,note}:
+  docs/ci-tiers.md,project,Release gate coverage and CI topology
+body: "Package rollout for https://github.com/unbraind/pm-ops/issues/508 and https://github.com/unbraind/pm-ops/issues/492. Compare the existing npm and Bun coverage path on one V8 capture and verify threshold failure invalidates fixture reports."
