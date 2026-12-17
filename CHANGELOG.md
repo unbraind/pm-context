@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2026.12.17 - 2026-12-17
 
 ### Other
 
 - Use incremental c8 coverage merging ([pm-context-bo0r](https://github.com/unbraind/pm-context/blob/main/.agents/pm/tasks/pm-context-bo0r.toon))
+
+### Dependencies
+
+- Bump pm-ops ([#313](https://github.com/unbraind/pm-context/pull/313))
 
 ## 2026.12.16 - 2026-12-16
 
