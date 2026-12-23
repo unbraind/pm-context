@@ -2,6 +2,10 @@
 
 ## 2026.12.23 - 2026-12-23
 
+### Fixed
+
+- Authenticate CI release lookups and continue merged releases from their tag ([pm-context-ci-token-continuation](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-ci-token-continuation.toon))
+
 ### Dependencies
 
 - Bump the dependencies group across 1 directory with 2 updates ([#325](https://github.com/unbraind/pm-context/pull/325))
