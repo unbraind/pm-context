@@ -5,7 +5,7 @@ import { encodeToon as encode } from "@unbrained/pm-cli/sdk/testing";
 import { getHistoryPath, PmCliError, readHistorySnapshot } from "@unbrained/pm-cli/sdk";
 import { packContextCandidates } from "@unbrained/pm-cli/sdk/query";
 import { createFreshnessReader } from "./freshness.js";
-import { parseEvidencePacket } from "./evidence-packing.js";
+import { parseEvidencePacket, unpackedCoverage } from "./evidence-packing.js";
 /** Safe typed refusals carry concrete remedies through the host's error contract. */
 export class SharedEvidenceError extends PmCliError {
     /** Recovery action also exposed as host next_steps. */
@@ -139,7 +139,7 @@ export async function packSharedEvidence(input, read) {
         }
     let pack = {
         protocol: "pm-context-shared-evidence/v1", representation: request.representation, basis: "all-declared-bindings;not-semantic-acceptance", reference_scope: "packet:fragments:<id>", ranking: "sdk-whole-criteria;recompute-shared-cost", source_fields_read: values.size, content_reviewed: false,
-        criteria: request.criteria.map((row) => ({ id: row.id, text: row.text, state: row.evidence.length ? "budget_omitted" : "unlinked", required: row.evidence.length, packed: 0 })),
+        criteria: unpackedCoverage(request.criteria),
         bindings: [], fragments: [], evidence: [], byte_budget: request.byte_budget, byte_upper_bound: request.byte_budget,
     };
     const size = (value) => Buffer.byteLength(encodeSharedEvidence(value, request.format));

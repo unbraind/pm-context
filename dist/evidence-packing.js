@@ -44,6 +44,10 @@ export function readEvidencePacket(path) {
     const value = readProtocolJson(path, () => new EvidencePackingError("INPUT_UNAVAILABLE", "Provide a stable readable regular UTF-8 JSON packet no larger than 262144 bytes."));
     return parseEvidencePacket(value);
 }
+/** Report every criterion as unlinked or omitted until its evidence is packed. */
+export function unpackedCoverage(criteria) {
+    return criteria.map((row) => ({ id: row.id, text: row.text, state: row.evidence.length ? "budget_omitted" : "unlinked", required: row.evidence.length, packed: 0 }));
+}
 /** Render exact compact JSON or TOON tables; nested source values stay lossless JSON strings. */
 export function encodeEvidencePack(pack, format) {
     if (format === "json")
@@ -93,7 +97,7 @@ export async function packCriterionEvidence(input, read, options = {}) {
     const pack = {
         protocol: "pm-context-evidence/v1", basis: "all-declared-bindings;not-semantic-acceptance", ranking: "sdk-value-per-byte;criterion-id-ties",
         source_fields_read: values.size, content_reviewed: false, omitted_evidence: "read-for-sizing-only;artifacts-not-opened;tests-not-run",
-        criteria: packet.criteria.map((row) => ({ id: row.id, text: row.text, state: row.evidence.length ? "budget_omitted" : "unlinked", required: row.evidence.length, packed: 0 })),
+        criteria: unpackedCoverage(packet.criteria),
         evidence: [], byte_budget: budget, byte_upper_bound: budget,
         remedy: "Increase byte budget for budget_omitted criteria; declare evidence for unlinked criteria. Review packed evidence before judging acceptance.",
     };

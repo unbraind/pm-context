@@ -61,6 +61,8 @@ export interface EvidencePackOptions {
 export declare function parseEvidencePacket(value: unknown): EvidencePacket;
 /** Reuse bounded stable JSON input handling without exposing paths in refusals. */
 export declare function readEvidencePacket(path: string): EvidencePacket;
+/** Report every criterion as unlinked or omitted until its evidence is packed. */
+export declare function unpackedCoverage(criteria: EvidencePacket["criteria"]): CriterionCoverage[];
 /** Render exact compact JSON or TOON tables; nested source values stay lossless JSON strings. */
 export declare function encodeEvidencePack(pack: EvidencePack, format: "json" | "toon"): string;
 /** Pack complete criterion groups using SDK selection and exact serialized transport costs. */

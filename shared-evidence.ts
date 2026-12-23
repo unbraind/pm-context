@@ -5,7 +5,7 @@ import { encodeToon as encode } from "@unbrained/pm-cli/sdk/testing";
 import { getHistoryPath, PmCliError, readHistorySnapshot } from "@unbrained/pm-cli/sdk";
 import { packContextCandidates } from "@unbrained/pm-cli/sdk/query";
 import { createFreshnessReader } from "./freshness.ts";
-import { parseEvidencePacket } from "./evidence-packing.ts";
+import { parseEvidencePacket, unpackedCoverage } from "./evidence-packing.ts";
 import type { CriterionCoverage, EvidenceBinding, EvidencePacket } from "./evidence-packing.ts";
 
 /** One closed request schema shared by both representations and the CLI. */
@@ -149,7 +149,7 @@ export async function packSharedEvidence(input: SharedEvidenceRequest, read: Sha
   }
   let pack: SharedEvidencePack = {
     protocol: "pm-context-shared-evidence/v1", representation: request.representation, basis: "all-declared-bindings;not-semantic-acceptance", reference_scope: "packet:fragments:<id>", ranking: "sdk-whole-criteria;recompute-shared-cost", source_fields_read: values.size, content_reviewed: false,
-    criteria: request.criteria.map((row) => ({ id: row.id, text: row.text, state: row.evidence.length ? "budget_omitted" : "unlinked", required: row.evidence.length, packed: 0 })),
+    criteria: unpackedCoverage(request.criteria),
     bindings: [], fragments: [], evidence: [], byte_budget: request.byte_budget, byte_upper_bound: request.byte_budget,
   };
   const size = (value: SharedEvidencePack) => Buffer.byteLength(encodeSharedEvidence(value, request.format));
