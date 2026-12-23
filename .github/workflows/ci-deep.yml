@@ -54,6 +54,8 @@ jobs:
         run: npm ci
 
       - name: Verify release workflow contract
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run verify:release-workflow
 
       - name: Verify tracked pm project health
@@ -101,6 +103,8 @@ jobs:
 
       - name: Full release gate with npm
         if: matrix.package-manager == 'npm'
+        env:
+          GH_TOKEN: ${{ github.token }}
         uses: unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # pm-ops main #466
         with:
           command: npm run release:check
@@ -115,6 +119,8 @@ jobs:
         run: npm run changelog:check
 
       - name: Verify every publish invocation is attested
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run verify:release-publish-attestation
 
       - name: Verify the changelog date is derived from the version
@@ -125,6 +131,8 @@ jobs:
 
       - name: Full release gate with Bun
         if: matrix.package-manager == 'bun'
+        env:
+          GH_TOKEN: ${{ github.token }}
         uses: unbraind/pm-ops/.github/actions/release-gate@601ada0ad65556fd0ae4d74d71f5cc43d84f9d35 # pm-ops main #466
         with:
           command: bun run release:check
