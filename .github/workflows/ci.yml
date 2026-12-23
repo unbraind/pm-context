@@ -83,6 +83,8 @@ jobs:
 
       - name: Verify release workflow contract
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 26
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run verify:release-workflow
 
       - name: Build and verify committed output is current
