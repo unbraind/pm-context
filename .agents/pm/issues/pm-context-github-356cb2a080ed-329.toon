@@ -1,0 +1,25 @@
+id: pm-context-github-356cb2a080ed-329
+title: Daily Release workflow is failing
+description: "GH issue #329: https://github.com/unbraind/pm-context/issues/329 · author @github-actions[bot] · state reason completed · created 2026-12-23T11:18:47Z · updated 2026-12-23T15:17:56Z"
+type: Issue
+status: closed
+priority: 2
+tags[3]: "gh:unbraind/pm-context#329","github_author:github-actions[bot]",release-failure
+created_at: "2026-12-23T11:18:47Z"
+updated_at: "2026-12-24T07:40:53.511Z"
+closed_at: "2026-12-23T15:17:56Z"
+completed_at: "2026-12-23T15:17:56Z"
+author: pm-github
+release: v2026.12.24
+close_reason: "Closed on GitHub as completed on 2026-12-23T15:17:56Z"
+github_close_reason: "Closed on GitHub as completed on 2026-12-23T15:17:56Z"
+github_closed_at: "2026-12-23T15:17:56Z"
+github_created_at: "2026-12-23T11:18:47Z"
+github_link_only: false
+github_number: 329
+github_release: v2026.12.24
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-23T15:17:56Z"
+github_url: "https://github.com/unbraind/pm-context/issues/329"
+body: "The `release` job of the Daily Release workflow failed.\n\n- Failing job: `release`\n- Run URL: https://github.com/unbraind/pm-context/actions/runs/51309758233\n- Commit: 0816d511d33ae74d4f0b401c8cd2425744938b99\n- Date (UTC): 2026-12-23T11:18:43Z\n\n\n---\n\n### GitHub comments (2)\n\n> **@coderabbitai[bot]** (2026-12-23T11:19:22Z)\n>\n> <!-- coderabbit-ai-generated:v1 -->\n> \n> <!-- This is an auto-generated issue plan by CodeRabbit -->\n> <details>\n> <summary>🔗 Related PRs</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> unbraind/pm-context#232 - ci: adopt the pinned reusable Daily Release [closed]\n> </dd>\n> </dl>\n> </details>\n> \n> ---\n> <details>\n> <summary>📝 Issue Planner</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> <sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n> \n> - [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n> </dd>\n> </dl>\n> </details>\n> \n> \n> ---\n> <details>\n> <summary> 🧪 Issue enrichment is currently in open beta.</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> \n> You can configure auto-planning by selecting labels in the issue_enrichment configuration.\n> \n> To disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n> ```yaml\n> issue_enrichment:\n>   auto_enrich:\n>     enabled: false\n> ```\n> </dd>\n> </dl>\n> </details>\n> \n> 💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!\n\n> **@unbraind** (2026-12-23T15:17:55Z)\n>\n> Not a defect. The job stopped with \"Default branch advanced; retry at its current head\" because main moved while the release was running. The following release runs at 11:18Z, 12:52Z and 14:17Z succeeded, and 2026.12.23 is on npm."
