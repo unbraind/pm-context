@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.24 - 2026-12-24
 
 ### Fixed
 
@@ -8,7 +8,7 @@
 
 ### Dependencies
 
-- Bump pm-changelog
+- Bump pm-changelog from 2026.12.19 to 2026.12.20 in the pm-toolchain group ([#332](https://github.com/unbraind/pm-context/pull/332))
 
 ## 2026.12.23 - 2026-12-23
 
