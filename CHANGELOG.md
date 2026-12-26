@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.26 - 2026-12-26
+
+### Dependencies
+
+- Bump pm-changelog ([#337](https://github.com/unbraind/pm-context/pull/337))
+
 ## 2026.12.25 - 2026-12-25
 
 ### Closed
