@@ -721,7 +721,6 @@ export function buildAgentHandoff(pack, options = {}) {
     const allVisible = [...pack.items, ...pack.neighbors];
     const focusIds = new Set(pack.items.map((item) => item.id));
     const registry = options.relationshipRegistry ?? createRelationshipKindRegistry();
-    const statuses = options.statusRegistry ?? DEFAULT_STATUSES;
     const blockers = pack.relationships.flatMap((rel) => {
         const definition = registry.resolve(rel.kind);
         if (!definition?.ordering)
@@ -731,8 +730,9 @@ export function buildAgentHandoff(pack, options = {}) {
         const blockedBy = targetFirst ? rel.to : rel.from;
         if (!focusIds.has(itemId))
             return [];
-        // What is finished blocks nothing any more.
-        if (statuses.terminal_statuses.has((statusFor(allVisible, blockedBy) ?? "").toLowerCase()))
+        // What is finished blocks nothing any more. Without a workspace, the names that old trackers used count too.
+        const status = (statusFor(allVisible, blockedBy) ?? "").toLowerCase();
+        if (options.statusRegistry ? options.statusRegistry.terminal_statuses.has(status) : isClosedStatus(status))
             return [];
         return [{
                 itemId,

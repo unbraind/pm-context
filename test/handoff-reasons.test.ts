@@ -73,7 +73,9 @@ test("the text cuts long reasons between characters, the object keeps them, and 
 });
 
 test("a predecessor that is closed does not hide why the item waits", () => {
-  const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: "Needs access", dependencies: [{ id: "b", kind: "blocked_by" }] }, { id: "b", title: "B", status: "closed" }], { ids: ["a"], includeClosed: true });
-  const handoff = buildAgentHandoff(pack);
-  assert.deepEqual([handoff.nextActions, handoff.blockers], [[{ id: "a", title: "A", reason: "waits: Needs access" }], []]);
+  for (const status of ["closed", "done"]) {
+    const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: "Needs access", dependencies: [{ id: "b", kind: "blocked_by" }] }, { id: "b", title: "B", status }], { ids: ["a"], includeClosed: true });
+    const handoff = buildAgentHandoff(pack);
+    assert.deepEqual([handoff.nextActions, handoff.blockers], [[{ id: "a", title: "A", reason: "waits: Needs access" }], []], status);
+  }
 });
