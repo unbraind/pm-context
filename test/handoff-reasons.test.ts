@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension, { buildAgentHandoff, buildContextPack, type AgentHandoff } from "../index.ts";
+import extension, { buildAgentHandoff, buildContextPack, renderAgentHandoff, type AgentHandoff } from "../index.ts";
 
 const root = await mkdtemp(join(tmpdir(), "context-handoff-")), pmRoot = join(root, ".agents", "pm");
 const client = new PmClient({ cwd: root, pmRoot, author: "ada", noExtensions: true });
@@ -31,9 +31,9 @@ test("a handoff says why work waits, also for statuses of the workspace", async 
   const text = await output("context-handoff", { ids: "garden-sync,garden-ice" });
   assert.match(text, /\| Blockers: 2 \|/);
   assert.match(text, /## Blockers [^\n]*\n\n(?:- garden-(?:ice waits: no reason given|sync waits: Waits for the API key) [^\n]*\n){2}/);
-  assert.match(text, /## Next Actions [^\n]*\n\n(?:- garden-(?:ice: Skate|sync: Sync the calendar) - waits, see Blockers [^\n]*\n){2}/);
+  assert.match(text, /## Next Actions [^\n]*\n\n(?:- garden-(?:ice: Skate - waits: no reason given|sync: Sync the calendar - waits: Waits for the API key) [^\n]*\n){2}/);
   const json = JSON.parse(await output("context-handoff", { id: "garden-sync", format: "json" })) as AgentHandoff;
-  assert.deepEqual([json.waiting, json.counts.blockers], [[{ itemId: "garden-sync", reason: "Waits for the API key" }], 0]);
+  assert.deepEqual([json.waiting, json.counts.blockers], [[{ itemId: "garden-sync", reason: "Waits for\n the API key" }], 0]);
 });
 
 test("a handoff says when the work is done, and includes the text on request", async () => {
@@ -43,7 +43,7 @@ test("a handoff says when the work is done, and includes the text on request", a
   assert.match(brief, /garden-remind blocked_by garden-sync Sync the calendar \(blocked\)/);
   for (const [command, options] of [["context-handoff", {}], ["context-pack", { format: "agent" }]] as const) {
     const full = await output(command, { id: "garden-remind", "include-body": true, ...options });
-    assert.match(full, /\n {2}- context: Send a message\. With a sound\. [^\n]*\n {2}- done when: /);
+    assert.match(full, /\n {2}- context: Send a message\. [^\n]*\n {2}- context: With a sound\. [^\n]*\n {2}- done when: /);
     assert.match(full, /`pm context-[^`]* --include-body/, "the refresh command gives the same text again");
   }
 });
@@ -54,7 +54,14 @@ test("a markdown pack has the reason and the criteria too", async () => {
   assert.match(text, /\n {2}- done when: It arrives within a minute/);
 });
 
-test("long texts are cut between characters, and a pack needs no registry", () => {
-  const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: "😀".repeat(400) }]);
-  assert.equal(buildAgentHandoff(pack).waiting[0].reason, `${"😀".repeat(299)}…`);
+test("the text cuts long reasons between characters, the object keeps them, and a pack needs no registry", () => {
+  const reason = "😀".repeat(400);
+  const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: reason }]);
+  assert.equal(buildAgentHandoff(pack).waiting[0].reason, reason);
+  assert.ok(renderAgentHandoff(pack).includes(`- a waits: ${"😀".repeat(299)}…\n`));
+});
+
+test("a predecessor that is closed does not hide why the item waits", () => {
+  const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: "Needs access", dependencies: [{ id: "b", kind: "blocked_by" }] }, { id: "b", title: "B", status: "closed" }], { ids: ["a"], includeClosed: true });
+  assert.deepEqual(buildAgentHandoff(pack).nextActions, [{ id: "a", title: "A", reason: "waits: Needs access" }]);
 });

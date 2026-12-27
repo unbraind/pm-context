@@ -247,6 +247,10 @@ function oneLine(value, max) {
     const characters = Array.from(normalizeText(value).replace(/\s+/g, " "));
     return characters.length > max ? `${characters.slice(0, max - 1).join("")}…` : characters.join("");
 }
+/** The reason why an item waits, short enough for a list. */
+function waitingText(reason) {
+    return oneLine(reason, 300) || "no reason given";
+}
 function itemUpdatedAt(item) {
     return normalizeText(item.updated_at) || normalizeText(item.created_at);
 }
@@ -500,7 +504,7 @@ function renderItemList(items, includeBody, statusRegistry) {
         if (Array.isArray(item.matched_files))
             lines.push(`  - matched_files: ${item.matched_files.map(markdownEscape).join(", ")}`);
         if (isWaiting(item, statusRegistry))
-            lines.push(`  - waits: ${oneLine(item.blocked_reason, 300) || "no reason given"}`);
+            lines.push(`  - waits: ${waitingText(item.blocked_reason)}`);
         if (normalizeText(item.acceptance_criteria))
             lines.push(`  - done when: ${oneLine(item.acceptance_criteria, 300)}`);
         const tags = normalizeTags(item.tags);
@@ -700,12 +704,12 @@ export function buildAgentHandoff(pack, options = {}) {
                 status: statusFor(allVisible, blockedBy),
             }];
     });
-    const blockedFocusIds = new Set(blockers.map((blocker) => blocker.itemId));
+    const blockedFocusIds = new Set(blockers.filter((blocker) => !isClosedStatus(blocker.status ?? "")).map((blocker) => blocker.itemId));
     const waiting = pack.items.filter((item) => isWaiting(item, options.statusRegistry)).map((item) => {
-        const reason = oneLine(item.blocked_reason, 300);
+        const reason = normalizeText(item.blocked_reason);
         return { itemId: item.id, ...(reason ? { reason } : {}) };
     });
-    const waitingFocusIds = new Set(waiting.map((entry) => entry.itemId));
+    const waitingReasons = new Map(waiting.map((entry) => [entry.itemId, waitingText(entry.reason)]));
     const nextActions = pack.items
         .filter((item) => !isClosedStatus(itemStatus(item)))
         .slice(0, 8)
@@ -714,8 +718,8 @@ export function buildAgentHandoff(pack, options = {}) {
         title: normalizeText(item.title) || "(untitled)",
         reason: blockedFocusIds.has(item.id)
             ? "resolve blocker first"
-            : waitingFocusIds.has(item.id)
-                ? "waits, see Blockers"
+            : waitingReasons.has(item.id)
+                ? `waits: ${waitingReasons.get(item.id)}`
                 : typeof item.priority === "number"
                     ? `priority ${item.priority}`
                     : "selected focus item",
@@ -754,9 +758,9 @@ export function buildAgentHandoff(pack, options = {}) {
             type: itemType(item),
             priority: typeof item.priority === "number" ? item.priority : undefined,
             deadline: normalizeText(item.deadline) || undefined,
-            ...(normalizeText(item.acceptance_criteria) ? { acceptance_criteria: oneLine(item.acceptance_criteria, 600) } : {}),
+            ...(normalizeText(item.acceptance_criteria) ? { acceptance_criteria: normalizeText(item.acceptance_criteria) } : {}),
             // Present only when the pack was built with bodies.
-            ...(normalizeText(item.description) || normalizeText(item.body) ? { context: oneLine([item.description, item.body].map(normalizeText).filter(Boolean).join(" "), 700) } : {}),
+            ...(normalizeText(item.description) || normalizeText(item.body) ? { context: [item.description, item.body].map(normalizeText).filter(Boolean) } : {}),
             ...(Array.isArray(item.matched_files) ? { matched_files: item.matched_files } : {}),
         })),
         blockers,
@@ -795,10 +799,10 @@ export function renderAgentHandoff(pack, options = {}) {
                     item.deadline ? `due ${item.deadline}` : "",
                 ].filter(Boolean).join(" | ");
                 lines.push(`- ${item.id}: ${markdownEscape(item.title)} (${meta})`);
-                if (item.context)
-                    lines.push(`  - context: ${item.context}`);
+                for (const text of item.context ?? [])
+                    lines.push(`  - context: ${oneLine(text, 700)}`);
                 if (item.acceptance_criteria)
-                    lines.push(`  - done when: ${item.acceptance_criteria}`);
+                    lines.push(`  - done when: ${oneLine(item.acceptance_criteria, 600)}`);
                 if (item.matched_files)
                     lines.push(`  - matched_files: ${item.matched_files.map(markdownEscape).join(", ")}`);
             }
@@ -813,7 +817,7 @@ export function renderAgentHandoff(pack, options = {}) {
         }
         else {
             for (const entry of handoff.waiting)
-                lines.push(`- ${entry.itemId} waits: ${entry.reason ?? "no reason given"}`);
+                lines.push(`- ${entry.itemId} waits: ${waitingText(entry.reason)}`);
             for (const blocker of handoff.blockers) {
                 const label = blocker.title ? `${blocker.blockedBy} ${markdownEscape(blocker.title)}` : blocker.blockedBy;
                 const status = blocker.status ? ` (${blocker.status})` : "";

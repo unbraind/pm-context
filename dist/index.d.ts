@@ -234,7 +234,7 @@ export interface AgentHandoff {
         priority?: number;
         deadline?: string;
         acceptance_criteria?: string;
-        context?: string;
+        context?: string[];
         matched_files?: string[];
     }>;
     blockers: Array<{
