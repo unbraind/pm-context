@@ -310,15 +310,36 @@ export declare function resolveSelectionOptions(options: Record<string, unknown>
 export declare function buildSuggestedAgentCommandArgv(input: SuggestedAgentCommandInput): string[];
 /** Render the refresh argv with the shared POSIX argument quoting policy. */
 export declare function buildSuggestedAgentCommand(input: SuggestedAgentCommandInput): string;
+/**
+ * Order items for a pack without the SDK: most urgent priority first, then the newest change, then the id, so that equal
+ * items always come out the same way.
+ */
 export declare function sortContextItems(items: PmItem[]): PmItem[];
+/**
+ * Collect every relation that an item states itself, from the old and the current fields, each pair and kind once. The
+ * direction is the stored one; callers that need prerequisites ask the registry of kinds.
+ */
 export declare function extractRelationships(item: PmItem): Array<{
     from: string;
     to: string;
     kind: string;
 }>;
+/**
+ * Choose the items in focus and their neighbours, and collect links, relations and counts. Works on plain data without a
+ * tracker; the commands pass the ranking and the token budget of the SDK.
+ */
 export declare function buildContextPack(allItems: PmItem[], options?: ContextPackOptions): ContextPack;
+/** Put a value on one line, because a line break would end its entry in a Markdown list. Other markup stays as written. */
 export declare function markdownEscape(value: unknown): string;
+/**
+ * Write a pack as Markdown for a person or a pull request. `sections` limits it to the named parts, `compress` drops blank
+ * lines.
+ */
 export declare function renderMarkdown(pack: ContextPack, options?: RenderOptions): string;
+/**
+ * Reduce a pack to what the next agent needs: the focus with its goal, open blockers, the reasons of waiting work, next
+ * actions and the command that builds it again. Texts stay whole here; {@link renderAgentHandoff} shortens them.
+ */
 export declare function buildAgentHandoff(pack: ContextPack, options?: {
     recentLimit?: number;
     suggestedArgv?: string[];

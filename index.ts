@@ -510,6 +510,10 @@ function itemUpdatedAt(item: PmItem): string {
   return normalizeText(item.updated_at) || normalizeText(item.created_at);
 }
 
+/**
+ * Order items for a pack without the SDK: most urgent priority first, then the newest change, then the id, so that equal
+ * items always come out the same way.
+ */
 export function sortContextItems(items: PmItem[]): PmItem[] {
   return [...items].sort((a, b) => {
     const priorityA = typeof a.priority === "number" ? a.priority : Number.MAX_SAFE_INTEGER;
@@ -519,6 +523,10 @@ export function sortContextItems(items: PmItem[]): PmItem[] {
   });
 }
 
+/**
+ * Read one relationship field in any of the shapes that trackers used over time: an id, an object with an id and a kind,
+ * or a list of both. Entries without an id are left out.
+ */
 function parseRelationshipValue(value: unknown, fallbackKind: string): Array<{ to: string; kind: string }> {
   if (!value) return [];
   if (typeof value === "string") {
@@ -538,6 +546,10 @@ function parseRelationshipValue(value: unknown, fallbackKind: string): Array<{ t
   return [];
 }
 
+/**
+ * Collect every relation that an item states itself, from the old and the current fields, each pair and kind once. The
+ * direction is the stored one; callers that need prerequisites ask the registry of kinds.
+ */
 export function extractRelationships(item: PmItem): Array<{ from: string; to: string; kind: string }> {
   const rels = [
     ...parseRelationshipValue(item.deps, "depends_on"),
@@ -557,6 +569,7 @@ export function extractRelationships(item: PmItem): Array<{ from: string; to: st
     });
 }
 
+/** Read the paths of linked files or docs, whether a tracker stored them as text or as objects. */
 function extractLinkValues(value: unknown): string[] {
   if (!value) return [];
   if (typeof value === "string") return asArray(value);
@@ -575,6 +588,7 @@ function extractLinkValues(value: unknown): string[] {
   return [];
 }
 
+/** List the linked docs and files of the packed items, in the order of the items and with the docs of each one first. */
 function buildLinks(items: PmItem[]): Array<{ itemId: string; kind: "doc" | "file"; value: string }> {
   const links: Array<{ itemId: string; kind: "doc" | "file"; value: string }> = [];
   for (const item of items) {
@@ -584,6 +598,7 @@ function buildLinks(items: PmItem[]): Array<{ itemId: string; kind: "doc" | "fil
   return links;
 }
 
+/** Check an item against the status, type and tag of the call. Closed items pass only with the option for them. */
 function matchesFilters(item: PmItem, options: ContextPackOptions): boolean {
   if (!options.includeClosed && isClosedStatus(itemStatus(item))) return false;
   if (options.status && itemStatus(item).toLowerCase() !== options.status.toLowerCase()) return false;
@@ -592,6 +607,10 @@ function matchesFilters(item: PmItem, options: ContextPackOptions): boolean {
   return true;
 }
 
+/**
+ * Choose the items in focus and their neighbours, and collect links, relations and counts. Works on plain data without a
+ * tracker; the commands pass the ranking and the token budget of the SDK.
+ */
 export function buildContextPack(allItems: PmItem[], options: ContextPackOptions = {}): ContextPack {
   const ids = Array.from(new Set((options.ids ?? []).map((id) => id.trim()).filter(Boolean)));
   const byId = new Map(allItems.map((item) => [item.id, item]));
@@ -725,10 +744,15 @@ export function buildContextPack(allItems: PmItem[], options: ContextPackOptions
   };
 }
 
+/** Put a value on one line, because a line break would end its entry in a Markdown list. Other markup stays as written. */
 export function markdownEscape(value: unknown): string {
   return String(value ?? "").replace(/\r?\n/g, " ").trim();
 }
 
+/**
+ * Write one Markdown entry for each item, with the lines below it that say why it waits, when it is done and, on request,
+ * what it is about.
+ */
 function renderItemList(items: PmItem[], includeBody: boolean, statusRegistry?: RuntimeStatusRegistry): string[] {
   if (items.length === 0) return ["_None._"];
   const lines: string[] = [];
@@ -754,6 +778,10 @@ function renderItemList(items: PmItem[], includeBody: boolean, statusRegistry?: 
   return lines;
 }
 
+/**
+ * Write a pack as Markdown for a person or a pull request. `sections` limits it to the named parts, `compress` drops blank
+ * lines.
+ */
 export function renderMarkdown(pack: ContextPack, options: RenderOptions = {}): string {
   const sectionFilter = options.sections?.map((s) => s.toLowerCase());
   const compress = options.compress === true;
@@ -938,6 +966,10 @@ function updatedTimestamp(item: PmItem): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/**
+ * Reduce a pack to what the next agent needs: the focus with its goal, open blockers, the reasons of waiting work, next
+ * actions and the command that builds it again. Texts stay whole here; {@link renderAgentHandoff} shortens them.
+ */
 export function buildAgentHandoff(
   pack: ContextPack,
   options: { recentLimit?: number; suggestedArgv?: string[]; suggestedCommand?: never; relationshipRegistry?: RelationshipKindRegistry; statusRegistry?: RuntimeStatusRegistry } = {},
