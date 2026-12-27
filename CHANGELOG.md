@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A handoff does not say why work is blocked or when it is done ([pm-context-handoff-reasons](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-handoff-reasons.toon))
+
 ## 2026.12.27 - 2026-12-27
 
 ### Dependencies

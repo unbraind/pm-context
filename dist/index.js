@@ -22,7 +22,7 @@ import { buildSincePack, encodeSincePack } from "./since.js";
 import { writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { resolveFileFocus, matchFileFocus, rankFileFocus, renderFileFocus, fileLinkCommand, readFileFocusItems } from "./file-focus.js";
-import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
+import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, SETTINGS_DEFAULTS, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
 import { listAllComplete } from "@unbrained/pm-cli/sdk/core";
 import { buildItemContextRelevanceCandidates, certifyCompleteListResult, PmCompleteListValidationError, defaultScoreContextCandidates, packContextCandidates, recordContextUsageServing, readContextUsageAffinity, } from "@unbrained/pm-cli/sdk/query";
 import { DEFAULT_REPORT_LIMIT, renderUsageReport, reportContextUsage, resolveSince } from "./context-usage.js";
@@ -196,6 +196,8 @@ export function buildSuggestedAgentCommandArgv(input) {
         args.push("--limit", String(input.limit));
     if (input.recentLimit !== input.defaultRecentLimit)
         args.push("--recent", String(input.recentLimit));
+    if (input.includeBody)
+        args.push("--include-body");
     if (input.includeClosed)
         args.push("--include-closed");
     if (input.includeDeps)
@@ -235,6 +237,15 @@ function itemType(item) {
 function isClosedStatus(status) {
     const normalized = status.toLowerCase();
     return normalized === "closed" || normalized === "done" || normalized === "canceled" || normalized === "cancelled";
+}
+/** Tell whether the status of an item says that it waits, as the workspace or the SDK defines it. */
+function isWaiting(item, registry = resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema)) {
+    return registry.blocked_statuses.has(itemStatus(item).toLowerCase());
+}
+/** Put text on one line and cut it between two characters when it is too long for a list. */
+function oneLine(value, max) {
+    const characters = Array.from(normalizeText(value).replace(/\s+/g, " "));
+    return characters.length > max ? `${characters.slice(0, max - 1).join("")}…` : characters.join("");
 }
 function itemUpdatedAt(item) {
     return normalizeText(item.updated_at) || normalizeText(item.created_at);
@@ -473,7 +484,7 @@ export function buildContextPack(allItems, options = {}) {
 export function markdownEscape(value) {
     return String(value ?? "").replace(/\r?\n/g, " ").trim();
 }
-function renderItemList(items, includeBody) {
+function renderItemList(items, includeBody, statusRegistry) {
     if (items.length === 0)
         return ["_None._"];
     const lines = [];
@@ -488,6 +499,10 @@ function renderItemList(items, includeBody) {
         lines.push(`- **${item.id}** ${markdownEscape(item.title || "(untitled)")} (${meta})`);
         if (Array.isArray(item.matched_files))
             lines.push(`  - matched_files: ${item.matched_files.map(markdownEscape).join(", ")}`);
+        if (isWaiting(item, statusRegistry))
+            lines.push(`  - waits: ${oneLine(item.blocked_reason, 300) || "no reason given"}`);
+        if (normalizeText(item.acceptance_criteria))
+            lines.push(`  - done when: ${oneLine(item.acceptance_criteria, 300)}`);
         const tags = normalizeTags(item.tags);
         if (tags.length > 0)
             lines.push(`  - tags: ${tags.join(", ")}`);
@@ -518,7 +533,7 @@ export function renderMarkdown(pack, options = {}) {
     }
     if (include("focus")) {
         lines.push("", "## Focus Items", "");
-        lines.push(...renderItemList(pack.items, pack.items.some((item) => Boolean(item.body || item.description))));
+        lines.push(...renderItemList(pack.items, pack.items.some((item) => Boolean(item.body || item.description)), options.statusRegistry));
         lines.push(...renderFileFocus(pack));
     }
     if (include("neighborhood")) {
@@ -533,7 +548,7 @@ export function renderMarkdown(pack, options = {}) {
     }
     if (include("neighbors")) {
         lines.push("", "## Neighbor Items", "");
-        lines.push(...renderItemList(pack.neighbors, false));
+        lines.push(...renderItemList(pack.neighbors, false, options.statusRegistry));
     }
     if (include("links")) {
         lines.push("", "## Linked Context", "");
@@ -591,6 +606,7 @@ function contextNeighborhoodFlags() {
         { long: "--without-neighborhood", description: "Omit dependency/dependent neighbors", type: "boolean" },
         { long: "--neighborhood-depth", value_name: "n", description: `Transitive neighbor hops via dependency graph (0-${MAX_NEIGHBORHOOD_DEPTH}, default: 1; 0 = none)`, type: "string" },
         { long: "--compress", description: "Minimize output tokens (compact JSON, no blank lines)", type: "boolean" },
+        { long: "--include-body", description: "Include body/description text", type: "boolean" },
     ];
 }
 /** Read the common pack controls using the same aliases and defaults. */
@@ -602,7 +618,8 @@ function contextPackControls(options, defaultRecentLimit) {
     const compress = boolOption(options, "compress");
     const includeDeps = boolOption(options, "include-deps", "includeDeps");
     const maxItems = intOptionMin0(options, ["max-items", "maxItems"], 0) || undefined;
-    return { includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems };
+    const includeBody = boolOption(options, "include-body", "includeBody");
+    return { includeBody, includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems };
 }
 /** Keep only selectors that are part of the context pack input. */
 function packSelection(selection) {
@@ -684,6 +701,11 @@ export function buildAgentHandoff(pack, options = {}) {
             }];
     });
     const blockedFocusIds = new Set(blockers.map((blocker) => blocker.itemId));
+    const waiting = pack.items.filter((item) => isWaiting(item, options.statusRegistry)).map((item) => {
+        const reason = oneLine(item.blocked_reason, 300);
+        return { itemId: item.id, ...(reason ? { reason } : {}) };
+    });
+    const waitingFocusIds = new Set(waiting.map((entry) => entry.itemId));
     const nextActions = pack.items
         .filter((item) => !isClosedStatus(itemStatus(item)))
         .slice(0, 8)
@@ -692,9 +714,11 @@ export function buildAgentHandoff(pack, options = {}) {
         title: normalizeText(item.title) || "(untitled)",
         reason: blockedFocusIds.has(item.id)
             ? "resolve blocker first"
-            : typeof item.priority === "number"
-                ? `priority ${item.priority}`
-                : "selected focus item",
+            : waitingFocusIds.has(item.id)
+                ? "waits, see Blockers"
+                : typeof item.priority === "number"
+                    ? `priority ${item.priority}`
+                    : "selected focus item",
     }));
     if (Object.hasOwn(options, "suggestedCommand"))
         throw new CommandError("Supply suggestedArgv instead of a free-form suggestedCommand shell string.", EXIT_CODE.USAGE);
@@ -730,9 +754,13 @@ export function buildAgentHandoff(pack, options = {}) {
             type: itemType(item),
             priority: typeof item.priority === "number" ? item.priority : undefined,
             deadline: normalizeText(item.deadline) || undefined,
+            ...(normalizeText(item.acceptance_criteria) ? { acceptance_criteria: oneLine(item.acceptance_criteria, 600) } : {}),
+            // Present only when the pack was built with bodies.
+            ...(normalizeText(item.description) || normalizeText(item.body) ? { context: oneLine([item.description, item.body].map(normalizeText).filter(Boolean).join(" "), 700) } : {}),
             ...(Array.isArray(item.matched_files) ? { matched_files: item.matched_files } : {}),
         })),
         blockers,
+        waiting,
         nextActions,
         recent,
         links: pack.links.slice(0, 12),
@@ -751,7 +779,7 @@ export function renderAgentHandoff(pack, options = {}) {
         "# pm agent handoff",
         "",
         `Generated: ${handoff.generatedAt}`,
-        `Focus: ${handoff.counts.focus} | Neighbors: ${handoff.counts.neighbors} | Blockers: ${handoff.counts.blockers} | Links: ${handoff.counts.links} | Recent: ${handoff.counts.recent}${handoff.counts.deps > 0 ? ` | Deps: ${handoff.counts.deps}` : ""}`,
+        `Focus: ${handoff.counts.focus} | Neighbors: ${handoff.counts.neighbors} | Blockers: ${handoff.counts.blockers + handoff.waiting.length} | Links: ${handoff.counts.links} | Recent: ${handoff.counts.recent}${handoff.counts.deps > 0 ? ` | Deps: ${handoff.counts.deps}` : ""}`,
     ];
     if (include("focus")) {
         lines.push("", "## Focus", "");
@@ -767,6 +795,10 @@ export function renderAgentHandoff(pack, options = {}) {
                     item.deadline ? `due ${item.deadline}` : "",
                 ].filter(Boolean).join(" | ");
                 lines.push(`- ${item.id}: ${markdownEscape(item.title)} (${meta})`);
+                if (item.context)
+                    lines.push(`  - context: ${item.context}`);
+                if (item.acceptance_criteria)
+                    lines.push(`  - done when: ${item.acceptance_criteria}`);
                 if (item.matched_files)
                     lines.push(`  - matched_files: ${item.matched_files.map(markdownEscape).join(", ")}`);
             }
@@ -776,10 +808,12 @@ export function renderAgentHandoff(pack, options = {}) {
         lines.push(...renderFileFocus(pack));
     if (include("blockers")) {
         lines.push("", "## Blockers", "");
-        if (handoff.blockers.length === 0) {
+        if (handoff.blockers.length + handoff.waiting.length === 0) {
             lines.push("_No visible blockers._");
         }
         else {
+            for (const entry of handoff.waiting)
+                lines.push(`- ${entry.itemId} waits: ${entry.reason ?? "no reason given"}`);
             for (const blocker of handoff.blockers) {
                 const label = blocker.title ? `${blocker.blockedBy} ${markdownEscape(blocker.title)}` : blocker.blockedBy;
                 const status = blocker.status ? ` (${blocker.status})` : "";
@@ -1263,7 +1297,6 @@ function setupCommands(api) {
             { long: "--format", value_name: "format", description: "Output format: markdown, json, agent, or compact", type: "string" },
             { long: "--recent", value_name: "n", description: "Recent activity items in agent/compact output (default: 5)", type: "string" },
             { long: "--output", value_name: "file", description: "Write context pack to a file", type: "string" },
-            { long: "--include-body", description: "Include body/description text", type: "boolean" },
             ...contextNeighborhoodFlags(),
             { long: "--include-deps", description: "Include per-item dependency info in the context pack", type: "boolean" },
             { long: "--max-items", value_name: "n", description: "Maximum total items (focus + neighbors) in the pack", type: "string" },
@@ -1280,8 +1313,7 @@ function setupCommands(api) {
             const selection = resolveSelectionOptions(options);
             const fileFocus = resolveFileFocus(options, ctx.args, ctx.repo_root ?? ctx.source_workspace_root ?? process.cwd(), ctx.pm_root, process.cwd());
             const limit = intOption(options, "limit", contextPackDefaultLimit);
-            const includeBody = boolOption(options, "include-body", "includeBody");
-            const { includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems } = contextPackControls(options, defaultRecentLimit);
+            const { includeBody, includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems } = contextPackControls(options, defaultRecentLimit);
             const explain = boolOption(options, "explain");
             const sections = validateSections(format, [...asArray(options.section), ...asArray(options.sections)]);
             const items = fileFocus ? await readFileFocusItems(ctx.pm_root) : await readPmItems(ctx.pm_root);
@@ -1330,6 +1362,7 @@ function setupCommands(api) {
                 defaultLimit: contextPackDefaultLimit,
                 recentLimit,
                 defaultRecentLimit,
+                includeBody,
                 includeClosed,
                 neighborhood,
                 neighborhoodDepth,
@@ -1351,7 +1384,7 @@ function setupCommands(api) {
                 }
             }
             pack.refresh_command = buildSuggestedCommand(suggestedArgv);
-            const renderOpts = { recentLimit, suggestedArgv, compress, relationshipRegistry, sections: sections.length > 0 ? sections : undefined };
+            const renderOpts = { recentLimit, suggestedArgv, compress, relationshipRegistry, statusRegistry: rankOptions.statusRegistry, sections: sections.length > 0 ? sections : undefined };
             let output = format === "json"
                 ? `${JSON.stringify(pack, null, compress ? 0 : 2)}\n`
                 : format === "agent"
@@ -1539,7 +1572,7 @@ function setupCommands(api) {
             }
             const selection = resolveSelectionOptions(options, { fallbackStatus: "in_progress" });
             const limit = intOption(options, "limit", contextHandoffDefaultLimit);
-            const { includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems } = contextPackControls(options, defaultRecentLimit);
+            const { includeBody, includeClosed, neighborhood, neighborhoodDepth, recentLimit, compress, includeDeps, maxItems } = contextPackControls(options, defaultRecentLimit);
             const sections = validateSections(format, [...asArray(options.section), ...asArray(options.sections)]);
             const items = await readPmItems(ctx.pm_root);
             const rankOptions = await resolveSdkRankOptions(ctx);
@@ -1548,6 +1581,7 @@ function setupCommands(api) {
             const pack = buildContextPack(items, {
                 ...packSelection(selection),
                 limit,
+                includeBody,
                 includeClosed,
                 neighborhood,
                 neighborhoodDepth,
@@ -1562,6 +1596,7 @@ function setupCommands(api) {
                 defaultLimit: contextHandoffDefaultLimit,
                 recentLimit,
                 defaultRecentLimit,
+                includeBody,
                 includeClosed,
                 neighborhood,
                 neighborhoodDepth,
@@ -1571,7 +1606,7 @@ function setupCommands(api) {
                 sections: sections.length > 0 ? sections : undefined,
             });
             pack.refresh_command = buildSuggestedCommand(suggestedArgv);
-            const renderOpts = { recentLimit, suggestedArgv, compress, relationshipRegistry, sections: sections.length > 0 ? sections : undefined };
+            const renderOpts = { recentLimit, suggestedArgv, compress, relationshipRegistry, statusRegistry: rankOptions.statusRegistry, sections: sections.length > 0 ? sections : undefined };
             const handoff = buildAgentHandoff(pack, renderOpts);
             let output = format === "json"
                 ? `${JSON.stringify(handoff, null, compress ? 0 : 2)}\n`

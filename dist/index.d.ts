@@ -175,6 +175,8 @@ export interface ContextPackDepInfo {
 export interface RenderOptions {
     sections?: string[];
     compress?: boolean;
+    /** Status roles of the workspace; the defaults of the SDK without it. */
+    statusRegistry?: RuntimeStatusRegistry;
 }
 export interface ContextPack {
     generatedAt: string;
@@ -231,6 +233,8 @@ export interface AgentHandoff {
         type: string;
         priority?: number;
         deadline?: string;
+        acceptance_criteria?: string;
+        context?: string;
         matched_files?: string[];
     }>;
     blockers: Array<{
@@ -239,6 +243,11 @@ export interface AgentHandoff {
         kind: string;
         title?: string;
         status?: string;
+    }>;
+    /** Focus items whose status says that they wait, with the reason somebody gave. They need no blocker in the tracker. */
+    waiting: Array<{
+        itemId: string;
+        reason?: string;
     }>;
     nextActions: Array<{
         id: string;
@@ -283,6 +292,7 @@ export interface SuggestedAgentCommandInput {
     defaultLimit: number;
     recentLimit: number;
     defaultRecentLimit: number;
+    includeBody?: boolean;
     includeClosed: boolean;
     neighborhood: boolean;
     neighborhoodDepth: number;
@@ -314,6 +324,7 @@ export declare function buildAgentHandoff(pack: ContextPack, options?: {
     suggestedArgv?: string[];
     suggestedCommand?: never;
     relationshipRegistry?: RelationshipKindRegistry;
+    statusRegistry?: RuntimeStatusRegistry;
 }): AgentHandoff;
 export declare function renderAgentHandoff(pack: ContextPack, options?: {
     recentLimit?: number;
@@ -322,6 +333,7 @@ export declare function renderAgentHandoff(pack: ContextPack, options?: {
     sections?: string[];
     compress?: boolean;
     relationshipRegistry?: RelationshipKindRegistry;
+    statusRegistry?: RuntimeStatusRegistry;
 }): string;
 /**
  * Re-certify the full SDK envelope and require its producer's certificate.
