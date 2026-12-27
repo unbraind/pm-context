@@ -176,7 +176,8 @@ export async function serveContextReceipt(
       }
       if (!line.trim() || line.startsWith("Generated:")) return line;
       const fact = factFor(section, line, /^\s/.test(line) ? inheritedItems : []);
-      inheritedItems = fact.item_ids;
+      // Lines below an entry belong to that entry, also when one of them mentions another item.
+      if (!/^\s/.test(line)) inheritedItems = fact.item_ids;
       return `${line} [${fact.id}]`;
     });
     rendered = `${lines.join("\n")}\n\nContext receipt: ${receipt.receipt_id}; session: ${receipt.session}; protocol: ${receipt.protocol}\n`;

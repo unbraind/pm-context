@@ -1,0 +1,26 @@
+id: pm-context-handoff-reasons
+title: A handoff does not say why work is blocked or when it is done
+description: "context-handoff of an item with the status blocked said 'No visible blockers' and offered it as the next action. The reason of the block was left out, and so were the acceptance criteria. --include-body had no effect on the agent format, and context-handoff did not have it."
+type: Issue
+status: closed
+priority: 1
+tags[2]: context,handoff
+created_at: "2026-12-27T20:58:59.834Z"
+updated_at: "2026-12-27T20:59:17.678Z"
+closed_at: "2026-12-27T20:59:16.204Z"
+completed_at: "2026-12-27T20:59:16.204Z"
+author: claude-orchestrator
+acceptance_criteria: "A waiting item is under Blockers with its reason, for each status with the blocked role; the acceptance criteria are part of the focus; --include-body adds the text in both commands and in the refresh command"
+repro_steps: "Create an item with status blocked and a reason, then run pm context-handoff --id <id>"
+resolution: buildAgentHandoff has a list of waiting items and the acceptance criteria; both commands share --include-body
+expected_result: The next agent knows what to wait for and when the work is done
+actual_result: Tests run the commands on a real tracker with a custom status
+files[2]{path,scope}:
+  index.ts,project
+  test/handoff-reasons.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/handoff-reasons.test.ts,project,claude-orchestrator,"2026-12-27T20:59:13.783Z",local_mutation,feat/handoff-reasons
+docs[1]{path,scope}:
+  README.md,project
+close_reason: A handoff names the reason and the goal
+body: ""

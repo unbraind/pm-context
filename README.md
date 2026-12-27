@@ -60,7 +60,10 @@ JSON packs expose the same data in a stable shape for automation.
 Agent handoff packs (`--format agent` or `--format compact`) are intentionally
 compact. They focus on the current work, visible blockers, next actions, recent
 activity, linked files/docs, and the exact refresh command another agent should
-run before continuing.
+run before continuing. An item whose status says that it waits is listed under
+Blockers with the reason somebody gave. Each focus item has its acceptance
+criteria, so the next agent knows when the work is done; `--include-body` adds
+the description and the body.
 
 ### Focus on the files being changed
 
@@ -163,7 +166,7 @@ Options:
 - `--format <markdown|json|agent|compact>` output format (`compact` aliases `agent`)
 - `--recent <n>` recent activity lines for agent/compact output (default `5`)
 - `--output <file>` write the pack to a file
-- `--include-body` include item bodies
+- `--include-body` include descriptions and bodies (also available on `context-handoff`)
 - `--include-closed` include closed/canceled items in filtered packs
 - `--without-neighborhood` omit dependency/dependent neighbors
 - `--neighborhood-depth <n>` include transitive neighbors up to `n` hops (default `1`).

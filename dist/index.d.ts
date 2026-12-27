@@ -175,6 +175,8 @@ export interface ContextPackDepInfo {
 export interface RenderOptions {
     sections?: string[];
     compress?: boolean;
+    /** Status roles of the workspace; the defaults of the SDK without it. */
+    statusRegistry?: RuntimeStatusRegistry;
 }
 export interface ContextPack {
     generatedAt: string;
@@ -231,6 +233,8 @@ export interface AgentHandoff {
         type: string;
         priority?: number;
         deadline?: string;
+        acceptance_criteria?: string;
+        context?: string[];
         matched_files?: string[];
     }>;
     blockers: Array<{
@@ -239,6 +243,11 @@ export interface AgentHandoff {
         kind: string;
         title?: string;
         status?: string;
+    }>;
+    /** Focus items whose status says that they wait, with the reason somebody gave. They need no blocker in the tracker. */
+    waiting: Array<{
+        itemId: string;
+        reason?: string;
     }>;
     nextActions: Array<{
         id: string;
@@ -283,6 +292,7 @@ export interface SuggestedAgentCommandInput {
     defaultLimit: number;
     recentLimit: number;
     defaultRecentLimit: number;
+    includeBody?: boolean;
     includeClosed: boolean;
     neighborhood: boolean;
     neighborhoodDepth: number;
@@ -300,21 +310,48 @@ export declare function resolveSelectionOptions(options: Record<string, unknown>
 export declare function buildSuggestedAgentCommandArgv(input: SuggestedAgentCommandInput): string[];
 /** Render the refresh argv with the shared POSIX argument quoting policy. */
 export declare function buildSuggestedAgentCommand(input: SuggestedAgentCommandInput): string;
+/**
+ * Order items for a pack without the SDK: most urgent priority first, then the newest change, then the id, so that equal
+ * items always come out the same way.
+ */
 export declare function sortContextItems(items: PmItem[]): PmItem[];
+/**
+ * Collect every relation that an item states itself, from the old and the current fields, each pair and kind once. The
+ * direction is the stored one; callers that need prerequisites ask the registry of kinds.
+ */
 export declare function extractRelationships(item: PmItem): Array<{
     from: string;
     to: string;
     kind: string;
 }>;
+/**
+ * Choose the items in focus and their neighbours, and collect links, relations and counts. Works on plain data without a
+ * tracker; the commands pass the ranking and the token budget of the SDK.
+ */
 export declare function buildContextPack(allItems: PmItem[], options?: ContextPackOptions): ContextPack;
+/** Put a value on one line, because a line break would end its entry in a Markdown list. Other markup stays as written. */
 export declare function markdownEscape(value: unknown): string;
+/**
+ * Write a pack as Markdown for a person or a pull request. `sections` limits it to the named parts, `compress` drops blank
+ * lines.
+ */
 export declare function renderMarkdown(pack: ContextPack, options?: RenderOptions): string;
+/**
+ * Reduce a pack to what the next agent needs: the focus with its goal, open blockers, the reasons of waiting work, next
+ * actions and the command that builds it again. Texts stay whole here; {@link renderAgentHandoff} shortens them.
+ */
 export declare function buildAgentHandoff(pack: ContextPack, options?: {
     recentLimit?: number;
     suggestedArgv?: string[];
     suggestedCommand?: never;
     relationshipRegistry?: RelationshipKindRegistry;
+    statusRegistry?: RuntimeStatusRegistry;
 }): AgentHandoff;
+/**
+ * Write a handoff as text for the next agent: what is in focus and when it is done, what blocks it and why it waits, the
+ * next actions, recent activity, linked files, and the command that writes the handoff again. Long texts are shortened
+ * here only; {@link buildAgentHandoff} keeps them whole. `sections` limits the output to the named parts.
+ */
 export declare function renderAgentHandoff(pack: ContextPack, options?: {
     recentLimit?: number;
     suggestedArgv?: string[];
@@ -322,6 +359,7 @@ export declare function renderAgentHandoff(pack: ContextPack, options?: {
     sections?: string[];
     compress?: boolean;
     relationshipRegistry?: RelationshipKindRegistry;
+    statusRegistry?: RuntimeStatusRegistry;
 }): string;
 /**
  * Re-certify the full SDK envelope and require its producer's certificate.
