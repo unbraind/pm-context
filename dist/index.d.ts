@@ -326,6 +326,11 @@ export declare function buildAgentHandoff(pack: ContextPack, options?: {
     relationshipRegistry?: RelationshipKindRegistry;
     statusRegistry?: RuntimeStatusRegistry;
 }): AgentHandoff;
+/**
+ * Write a handoff as text for the next agent: what is in focus and when it is done, what blocks it and why it waits, the
+ * next actions, recent activity, linked files, and the command that writes the handoff again. Long texts are shortened
+ * here only; {@link buildAgentHandoff} keeps them whole. `sections` limits the output to the named parts.
+ */
 export declare function renderAgentHandoff(pack: ContextPack, options?: {
     recentLimit?: number;
     suggestedArgv?: string[];

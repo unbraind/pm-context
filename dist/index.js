@@ -238,8 +238,10 @@ function isClosedStatus(status) {
     const normalized = status.toLowerCase();
     return normalized === "closed" || normalized === "done" || normalized === "canceled" || normalized === "cancelled";
 }
+/** Status roles for callers that have no workspace. */
+const DEFAULT_STATUSES = resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema);
 /** Tell whether the status of an item says that it waits, as the workspace or the SDK defines it. */
-function isWaiting(item, registry = resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema)) {
+function isWaiting(item, registry = DEFAULT_STATUSES) {
     return registry.blocked_statuses.has(itemStatus(item).toLowerCase());
 }
 /** Put text on one line and cut it between two characters when it is too long for a list. */
@@ -687,6 +689,7 @@ export function buildAgentHandoff(pack, options = {}) {
     const allVisible = [...pack.items, ...pack.neighbors];
     const focusIds = new Set(pack.items.map((item) => item.id));
     const registry = options.relationshipRegistry ?? createRelationshipKindRegistry();
+    const statuses = options.statusRegistry ?? DEFAULT_STATUSES;
     const blockers = pack.relationships.flatMap((rel) => {
         const definition = registry.resolve(rel.kind);
         if (!definition?.ordering)
@@ -696,6 +699,9 @@ export function buildAgentHandoff(pack, options = {}) {
         const blockedBy = targetFirst ? rel.to : rel.from;
         if (!focusIds.has(itemId))
             return [];
+        // What is finished blocks nothing any more.
+        if (statuses.terminal_statuses.has((statusFor(allVisible, blockedBy) ?? "").toLowerCase()))
+            return [];
         return [{
                 itemId,
                 blockedBy,
@@ -704,7 +710,7 @@ export function buildAgentHandoff(pack, options = {}) {
                 status: statusFor(allVisible, blockedBy),
             }];
     });
-    const blockedFocusIds = new Set(blockers.filter((blocker) => !isClosedStatus(blocker.status ?? "")).map((blocker) => blocker.itemId));
+    const blockedFocusIds = new Set(blockers.map((blocker) => blocker.itemId));
     const waiting = pack.items.filter((item) => isWaiting(item, options.statusRegistry)).map((item) => {
         const reason = normalizeText(item.blocked_reason);
         return { itemId: item.id, ...(reason ? { reason } : {}) };
@@ -774,6 +780,11 @@ export function buildAgentHandoff(pack, options = {}) {
         suggestedArgv: suggestion.argv,
     };
 }
+/**
+ * Write a handoff as text for the next agent: what is in focus and when it is done, what blocks it and why it waits, the
+ * next actions, recent activity, linked files, and the command that writes the handoff again. Long texts are shortened
+ * here only; {@link buildAgentHandoff} keeps them whole. `sections` limits the output to the named parts.
+ */
 export function renderAgentHandoff(pack, options = {}) {
     const handoff = buildAgentHandoff(pack, options);
     const sectionFilter = options.sections?.map((s) => s.toLowerCase());

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -48,6 +48,17 @@ test("a handoff says when the work is done, and includes the text on request", a
   }
 });
 
+test("the lines below an item count for it, also when one of them mentions another item", async () => {
+  await client.create({ id: "talk", type: "Task", title: "Talk", description: "Compare garden-sync first.", body: "Then decide." });
+  const text = await output("context-handoff", { ids: "garden-talk,garden-sync", "include-body": true });
+  const [, fact] = /context: Then decide\. \[(f-[\da-f]+)\]/.exec(text) ?? [];
+  const [, receipt] = /Context receipt: ([\da-f-]{36})/.exec(text) ?? [];
+  const file = (await readdir(pmRoot, { recursive: true })).find((name) => name.endsWith(`${receipt}.json`));
+  assert.ok(file);
+  const { facts } = JSON.parse(await readFile(join(pmRoot, file), "utf8")) as { facts: { id: string; item_ids: string[] }[] };
+  assert.deepEqual(facts.find(({ id }) => id === fact)?.item_ids, ["garden-talk"]);
+});
+
 test("a markdown pack has the reason and the criteria too", async () => {
   const text = await output("context-pack", { ids: "garden-sync,garden-remind" });
   assert.match(text, /\n {2}- waits: Waits for the API key/);
@@ -63,5 +74,6 @@ test("the text cuts long reasons between characters, the object keeps them, and 
 
 test("a predecessor that is closed does not hide why the item waits", () => {
   const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: "Needs access", dependencies: [{ id: "b", kind: "blocked_by" }] }, { id: "b", title: "B", status: "closed" }], { ids: ["a"], includeClosed: true });
-  assert.deepEqual(buildAgentHandoff(pack).nextActions, [{ id: "a", title: "A", reason: "waits: Needs access" }]);
+  const handoff = buildAgentHandoff(pack);
+  assert.deepEqual([handoff.nextActions, handoff.blockers], [[{ id: "a", title: "A", reason: "waits: Needs access" }], []]);
 });
