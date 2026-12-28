@@ -1,0 +1,25 @@
+id: pm-context-context-refresh-keeps-json
+title: The command that refreshes a JSON answer asks for JSON
+description: "context-handoff --format json and context-pack --format json suggested a refresh command for the agent text, so a program that ran it could not read the next answer."
+type: Issue
+status: closed
+priority: 2
+tags[2]: handoff,json
+created_at: "2026-12-28T05:26:17.427Z"
+updated_at: "2026-12-28T05:26:26.520Z"
+closed_at: "2026-12-28T05:26:24.988Z"
+completed_at: "2026-12-28T05:26:24.988Z"
+author: claude-orchestrator
+estimated_minutes: 30
+acceptance_criteria: The suggested command of a JSON answer names the JSON format; text answers suggest what they did before
+repro_steps: Run pm context-handoff --format json and look at suggestedArgv
+resolution: Both commands pass their output format to the suggested command
+expected_result: The refreshed answer has the same format
+actual_result: A new test and 202 neighbouring ones pass
+files[2]{path,scope,note}:
+  index.ts,project,json in the suggested command
+  test/handoff-reasons.test.ts,project,one test
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/handoff-reasons.test.ts,project,claude-orchestrator,"2026-12-28T05:26:23.303Z",local_mutation,fix/refresh-format
+close_reason: JSON answers suggest a JSON command
+body: Reported by the review of pm-context#343.

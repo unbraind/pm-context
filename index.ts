@@ -273,7 +273,7 @@ export interface ContextPack {
 
 /**
  * The shorter agent answer built from a context pack: counts instead of every item, at most twelve links, and the
- * argv that reads the same selection again. That argv does not repeat a JSON format.
+ * argv that reads the same selection again in the same format.
  */
 export interface AgentHandoff {
   generatedAt: string;
@@ -358,7 +358,10 @@ export interface SuggestedAgentCommandInput {
   includeClosed: boolean;
   neighborhood: boolean;
   neighborhoodDepth: number;
+  /** Asks for the agent answer by name, for a command whose default is another one. */
   includeFormatFlag?: boolean;
+  /** Set when the answer is JSON, so that the command that refreshes it answers in JSON too. */
+  json?: boolean;
   compress?: boolean;
   includeDeps?: boolean;
   maxItems?: number;
@@ -472,7 +475,7 @@ export function buildSuggestedAgentCommandArgv(input: SuggestedAgentCommandInput
     if (input.selection.type) args.push("--type", input.selection.type);
     if (input.selection.tag) args.push("--tag", input.selection.tag);
   }
-  if (input.includeFormatFlag) args.push("--format", "agent");
+  if (input.json || input.includeFormatFlag) args.push("--format", input.json ? "json" : "agent");
   if (input.limit !== input.defaultLimit) args.push("--limit", String(input.limit));
   if (input.recentLimit !== input.defaultRecentLimit) args.push("--recent", String(input.recentLimit));
   if (input.includeBody) args.push("--include-body");
@@ -1745,6 +1748,7 @@ function setupCommands(api: ExtensionApi): void {
         neighborhood,
         neighborhoodDepth,
         includeFormatFlag: true,
+        json: format === "json",
         compress,
         includeDeps,
         maxItems,
@@ -1964,6 +1968,7 @@ function setupCommands(api: ExtensionApi): void {
       });
       const suggestedArgv = buildSuggestedAgentCommandArgv({
         commandName: "context-handoff",
+        json: format === "json",
         selection,
         limit,
         defaultLimit: contextHandoffDefaultLimit,

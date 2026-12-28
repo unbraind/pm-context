@@ -48,6 +48,16 @@ test("a handoff says when the work is done, and includes the text on request", a
   }
 });
 
+test("the command that refreshes a JSON answer asks for JSON", async () => {
+  /** The format that the suggested command of an answer names. */
+  const named = (argv: string[]) => { const at = argv.indexOf("--format"); return at < 0 ? undefined : argv[at + 1]; };
+  const handoff = JSON.parse(await output("context-handoff", { id: "garden-sync", format: "json" })) as AgentHandoff;
+  const pack = JSON.parse(await output("context-pack", { id: "garden-sync", format: "json" })) as { refresh_command: { argv: string[] } };
+  assert.deepEqual([named(handoff.suggestedArgv), named(pack.refresh_command.argv)], ["json", "json"]);
+  assert.doesNotMatch(await output("context-handoff", { id: "garden-sync" }), /--format/);
+  assert.match(await output("context-pack", { id: "garden-sync", format: "agent" }), /`pm context-pack --id garden-sync --format agent/);
+});
+
 test("the lines below an item count for it, also when one of them mentions another item", async () => {
   await client.create({ id: "talk", type: "Task", title: "Talk", description: "Compare garden-sync first.", body: "Then decide." });
   const text = await output("context-handoff", { ids: "garden-talk,garden-sync", "include-body": true });
