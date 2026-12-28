@@ -1,0 +1,25 @@
+id: pm-context-linear-handoff
+title: A comment with many empty lines holds up the delta
+description: "The delta looks for a line that starts with handoff. The space before the word could span lines, and every empty line was a new start, so one comment with 65,000 empty lines took seven seconds."
+type: Issue
+status: closed
+priority: 2
+tags: []
+created_at: "2026-12-28T21:34:17.786Z"
+updated_at: "2026-12-28T21:34:24.419Z"
+closed_at: "2026-12-28T21:34:23.365Z"
+completed_at: "2026-12-28T21:34:23.365Z"
+author: claude-orchestrator
+estimated_minutes: 30
+acceptance_criteria: A long hostile text is read in one pass; ordinary texts give the same result; a test fails with the earlier pattern
+repro_steps: "Run the test with the earlier pattern: it takes seven seconds for 65,000 characters."
+resolution: The space before the word ends at its line.
+expected_result: "The time grows with the length of the text, not with its square."
+actual_result: "A comment of 65,000 empty lines is read in one pass, and a handoff behind empty lines is still found (test/since.test.ts)."
+files[2]{path,scope}:
+  since.ts,project
+  test/since.test.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/since.test.ts,project,240,claude-orchestrator,"2026-12-28T21:34:22.241Z",local_mutation,fix/linear-patterns
+close_reason: The space before the word ends at its line.
+body: ""

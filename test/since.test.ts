@@ -522,3 +522,18 @@ test("metadata ancestor replacements still recompute indirect blockers", async (
   const delta = await f.pack({ cursor: baseline.cursor });
   assert.ok(delta.changes.some((row) => row.id === waiting && row.kinds.includes("unblocked")));
 });
+
+test("a handoff is found behind empty lines, and a comment of only lines does not hold up the delta", async (t) => {
+  const f = await fixture(t);
+  const id = (await create({ title: "Shared work", author: "agent-a" }, f.client)).item.id;
+  const { cursor } = await f.pack({ from: epoch });
+  await comments(id, { add: "Done so far.\n\n \t Hand-over : take the review", author: "agent-a" }, f.client);
+  const first = await f.pack({ cursor });
+  assert.ok(first.changes.some((row) => row.kinds.includes("handoff")));
+  // Every empty line was a new start for the earlier pattern: seven seconds for this comment.
+  await comments(id, { add: `Gap${"\n".repeat(65_000)}end`, author: "agent-a" }, f.client);
+  const started = performance.now();
+  const second = await f.pack({ cursor: first.cursor });
+  assert.ok(second.changes.every((row) => !row.kinds.includes("handoff")));
+  assert.ok(performance.now() - started < 4_000);
+});

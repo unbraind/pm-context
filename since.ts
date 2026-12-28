@@ -312,7 +312,8 @@ function classify(events: Event[], selected: Set<string>, terminal: Set<string>,
       if (event.op === "release") kinds.push("release", "handoff");
       if (event.op === "claim") kinds.push("claim");
       const text = [...prose, event.message ?? ""].filter(Boolean).join("\n");
-      if (/(?:^|\n)\s*(?:handoff|hand[ -]over)\s*:/i.test(text)) kinds.push("handoff");
+      // The space before the word ends at its line: with all empty lines in it, a long gap is read again from each of them.
+      if (/(?:^|\n)[^\S\n]*(?:handoff|hand[ -]over)\s*:/i.test(text)) kinds.push("handoff");
       const clipped = excerpt(text, 384);
       const title = excerpt(String(after.title ?? before.title ?? event.id), 128);
       const row: DeltaRow = {
