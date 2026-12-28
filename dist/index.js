@@ -53,6 +53,7 @@ export class CommandError extends Error {
         this.exitCode = exitCode;
     }
 }
+/** The most hops `--neighborhood-depth` may ask for; a larger number is cut to this. */
 export const MAX_NEIGHBORHOOD_DEPTH = 5;
 /**
  * Section names `--section` accepts for markdown output.
@@ -77,6 +78,7 @@ export const MARKDOWN_SECTIONS = ["summary", "focus", "neighborhood", "neighbors
  * both select `next-actions`, and `activity` selects `recent`.
  */
 export const AGENT_SECTIONS = ["focus", "blockers", "next-actions", "actions", "nextactions", "recent", "activity", "links", "deps", "refresh"];
+/** Wraps finished text so the command runner prints it as is, with exactly one trailing newline. */
 export function renderedCommandResult(output) {
     // Ensure the rendered payload ends with exactly one trailing newline. Every
     // render producer already terminates with `\n`, so the `endsWith` arm is the
@@ -96,6 +98,7 @@ function isRenderedCommandResult(value) {
 function renderCommandResult(context) {
     return isRenderedCommandResult(context?.result) ? context.result.output : null;
 }
+/** Takes a list or a comma-separated string, trims every entry and drops the empty ones; nested arrays are flattened. */
 function asArray(value) {
     if (Array.isArray(value))
         return value.flatMap(asArray);
@@ -106,12 +109,14 @@ function asArray(value) {
         .map((entry) => entry.trim())
         .filter(Boolean);
 }
+/** Reads a flag under any of its spellings; `true`, the text `true` and `1` count as set, anything else as off. */
 function boolOption(options, ...keys) {
     return keys.some((key) => {
         const value = options[key];
         return value === true || value === "true" || value === "1";
     });
 }
+/** The first non-blank string among the keys, trimmed; a blank value counts as absent. */
 function stringOption(options, ...keys) {
     for (const key of keys) {
         const value = options[key];
@@ -120,6 +125,7 @@ function stringOption(options, ...keys) {
     }
     return undefined;
 }
+/** Reads a whole number of at least 1. An absent or empty value gives the fallback; a bad one is a usage error that names the flag. */
 function intOption(options, key, fallback) {
     const raw = options[key];
     if (raw === undefined || raw === null || raw === "")
@@ -130,6 +136,7 @@ function intOption(options, key, fallback) {
     }
     return parsed;
 }
+/** Cleans and de-duplicates the requested sections and refuses any the chosen format does not have; JSON has none at all. */
 export function validateSections(format, values) {
     const sections = Array.from(new Set(values.map((value) => value.trim().toLowerCase()).filter(Boolean)));
     if (sections.length === 0)
@@ -144,6 +151,7 @@ export function validateSections(format, values) {
     }
     return sections;
 }
+/** Like `intOption`, but 0 is allowed and the error names the first of several key spellings. */
 function intOptionMin0(options, keys, fallback) {
     for (const key of keys) {
         const raw = options[key];
@@ -157,6 +165,10 @@ function intOptionMin0(options, keys, fallback) {
     }
     return fallback;
 }
+/**
+ * Reads the selectors, accepting `ids` as well as `id` and `state` as well as `status`. The fallback status is
+ * applied only when nothing was selected and is then marked as inferred.
+ */
 export function resolveSelectionOptions(options, defaults = {}) {
     const ids = Array.from(new Set([...asArray(options.id), ...asArray(options.ids)]));
     const status = stringOption(options, "status", "state");
@@ -168,6 +180,7 @@ export function resolveSelectionOptions(options, defaults = {}) {
     }
     return { ids, status: defaults.fallbackStatus, type, tag, inferredStatus: true };
 }
+/** Turns ids into `--id` for one and `--ids` with a joined list for more; an empty list adds nothing. */
 function idSelectorArgs(ids) {
     const normalizedIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
     if (normalizedIds.length === 0)

@@ -92,6 +92,7 @@ export interface PmItem {
     blockedBy?: unknown;
     [key: string]: unknown;
 }
+/** The most hops `--neighborhood-depth` may ask for; a larger number is cut to this. */
 export declare const MAX_NEIGHBORHOOD_DEPTH = 5;
 /**
  * Section names `--section` accepts for markdown output.
@@ -172,12 +173,17 @@ export interface ContextPackDepInfo {
     dependsOn: string[];
     dependedBy: string[];
 }
+/** How markdown is written: which sections, whether to compress, and the status roles. An absent option means the default of the SDK. */
 export interface RenderOptions {
     sections?: string[];
     compress?: boolean;
     /** Status roles of the workspace; the defaults of the SDK without it. */
     statusRegistry?: RuntimeStatusRegistry;
 }
+/**
+ * The whole answer of a context read: the chosen items, their neighbours, links, changed files that no item claims
+ * and the command that links them. The agent handoff is built from it and shortens it.
+ */
 export interface ContextPack {
     generatedAt: string;
     filters: {
@@ -216,6 +222,10 @@ export interface ContextPack {
     refresh_command?: SuggestedCommand;
     deps?: ContextPackDepInfo[];
 }
+/**
+ * The shorter agent answer built from a context pack: counts instead of every item, at most twelve links, and the
+ * exact argv that builds the same answer again.
+ */
 export interface AgentHandoff {
     generatedAt: string;
     counts: {
@@ -273,6 +283,10 @@ export interface AgentHandoff {
     /** Execute this array directly instead of evaluating suggestedCommand. */
     suggestedArgv: string[];
 }
+/**
+ * The item selectors once the options are read. `inferredStatus` is true when the status came from the default rather
+ * than from the caller; the JSON answer then reports it as defaulted.
+ */
 export interface SelectionOptions {
     ids: string[];
     status?: string;
@@ -284,7 +298,12 @@ interface RenderedCommandResult {
     pmContextRendered: true;
     output: string;
 }
+/** Wraps finished text so the command runner prints it as is, with exactly one trailing newline. */
 export declare function renderedCommandResult(output: string): RenderedCommandResult;
+/**
+ * What the suggested-command builders need: the command, the selection and every limit in its effective form, so that
+ * only values that differ from their default appear in the command.
+ */
 export interface SuggestedAgentCommandInput {
     commandName: "context-pack" | "context-handoff";
     selection: SelectionOptions;
@@ -302,7 +321,12 @@ export interface SuggestedAgentCommandInput {
     maxItems?: number;
     sections?: string[];
 }
+/** Cleans and de-duplicates the requested sections and refuses any the chosen format does not have; JSON has none at all. */
 export declare function validateSections(format: "markdown" | "agent" | "json", values: string[]): string[];
+/**
+ * Reads the selectors, accepting `ids` as well as `id` and `state` as well as `status`. The fallback status is
+ * applied only when nothing was selected and is then marked as inferred.
+ */
 export declare function resolveSelectionOptions(options: Record<string, unknown>, defaults?: {
     fallbackStatus?: string;
 }): SelectionOptions;
