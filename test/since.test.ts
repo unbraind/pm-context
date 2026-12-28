@@ -538,6 +538,6 @@ test("a handoff is found behind empty lines, and a comment of only lines does no
     return { took: performance.now() - started, cursor: pack.cursor };
   };
   const letters = await timed("x", first.cursor), lines = await timed("\n", letters.cursor);
-  // Every empty line was a new start for the earlier pattern: seven seconds more than for letters.
-  assert.ok(lines.took < 5 * letters.took + 2_000, `${lines.took} ms after ${letters.took} ms`);
+  // Every empty line was a new start for the earlier pattern: two to seven seconds more than for letters.
+  assert.ok(lines.took < 3 * letters.took + 750, `${lines.took} ms after ${letters.took} ms`);
 });
