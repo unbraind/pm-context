@@ -6,13 +6,13 @@ status: closed
 priority: 2
 tags[3]: dependencies,"gh:unbraind/pm-context#243",sdk
 created_at: "2026-11-24T02:43:01.912Z"
-updated_at: "2026-12-28T19:10:58.806Z"
-closed_at: "2026-12-28T19:10:58.792Z"
+updated_at: "2026-12-28T19:28:00.125Z"
+closed_at: "2026-12-28T19:28:00.106Z"
 completed_at: "2026-11-24T09:50:29.000Z"
 author: codex-agent
 acceptance_criteria: "Pinned @unbrained/pm-cli, pm-changelog and pm-ops match current npm latest; Documented repeatable flags declare repeatable so every repeated value is delivered; single-value flags still refuse arrays before the handler; Relationship import fixtures use the create-only writer and prove a second import of an existing id is refused; Changelog entry points retain --dependency-updates; Typecheck, full tests, coverage, identity and changelog checks pass at unchanged thresholds"
 release: v2026.11.26
-resolution: "Duplicate of pm-context-github-356cb2a080ed-243, which the changelog already lists. The package moved to pm CLI 2026.11.24 or newer, and the full npm and Bun release checks passed on Node.js 22 and 26 on main."
+resolution: "The package moved to pm CLI 2026.11.24 or newer, and the full npm and Bun release checks passed on Node.js 22 and 26 on main."
 expected_result: The acceptance criteria of this item are met on main.
 actual_result: "Checked on main on 2026-12-23: https://github.com/unbraind/pm-context/actions/runs/47512858714 (checked 2026-12-25)"
 comments[8]{created_at,author,text}:
@@ -40,6 +40,5 @@ tests[2]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,
 docs[2]{path,scope}:
   CHANGELOG.md,project
   README.md,project
-close_reason: "Duplicate of pm-context-github-356cb2a080ed-243, which the changelog already lists. The package moved to pm CLI 2026.11.24 or newer, and the full npm and Bun release checks passed on Node.js 22 and 26 on main."
-duplicate_of: pm-context-github-356cb2a080ed-243
+close_reason: "The package moved to pm CLI 2026.11.24 or newer, and the full npm and Bun release checks passed on Node.js 22 and 26 on main."
 body: ""
