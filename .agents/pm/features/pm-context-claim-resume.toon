@@ -2,13 +2,19 @@ id: pm-context-claim-resume
 title: Resume an item from the last recorded claim
 description: "Return a read-only item brief with current status and net field changes since the selected author’s latest recorded claim, using verified tracker history and bounded, restorable output."
 type: Feature
-status: in_progress
+status: closed
 priority: 2
 tags[2]: context,resumption
 created_at: "2026-11-19T03:40:28.170Z"
-updated_at: "2026-11-19T05:31:19.493Z"
+updated_at: "2026-12-28T19:10:56.559Z"
+closed_at: "2026-12-28T19:10:56.537Z"
+completed_at: "2026-11-19T05:57:37.000Z"
 author: codex-sol-df
 acceptance_criteria: "Real SDK and CLI reads anchor to the exact author’s most recent recorded claim, reconcile history with current item state, and disclose missing or invalid baselines.; Report current state and net changes, preserving new collection entries and replacements, with typed omissions and recovery for budget-deferred changes.; Verify with real tracker tests and a reproducible core-versus-extension token measurement on the public pm-context tracker."
+release: v2026.11.19
+resolution: "Users gained read-only claim resumption with net changes, recoverable omissions, real tracker tests, and a recorded token comparison."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: test/claim-resume.test.ts:43; test/claim-resume.test.ts:187; .agents/pm/features/pm-context-claim-resume.toon"
 comments[12]{created_at,author,text}:
   "2026-11-19T03:41:13.121Z",codex-sol-df,"Round DF gap analysis against pm-cli 2026.11.18 on public pm-context main at 13a9f0c. Core orient and inspect provide intent projections, token limits and omission receipts. Ranked by removable context in sampled loops: (1) claim-bound resume, 5,985 estimated tokens for compact history plus two projected item reads on pm-context-ci-v2. Existing since packs are tracker-wide and require a timestamp or cursor. (2) adaptive projection selection, 1,901 tokens for inspect plus a targeted field retry on the same item, with 1,127 tokens in the first response. Core fields and task-phase already cover known contracts. (3) cross-tracker linking, 320 tokens for one source projection, tag search and target projection using pm-ops issue 272. Diff-based focus already exists. Counts use the SDK UTF-8 estimate per complete stdout."
   "2026-11-19T03:41:14.347Z",codex-sol-df,"Design: register a typed context-resume command and intent. Select one author’s latest verified claim in one item history stream, then compare the canonical claim snapshot with the current item. Show mandatory current state and lossless whole-field net changes. Use SDK output fitting and omission receipts for deferred work fields, with historical endpoint recovery. Reads do not claim or update the item."
@@ -40,4 +46,5 @@ tests[5]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,
   node --test test/claim-resume.test.ts test/context-pack.test.ts test/list-all-completeness.test.ts test/renderer-ownership.test.ts test/release-runtime-version.test.ts,project,120,codex-sol-df,"2026-11-19T04:25:35.049Z",local_mutation,feat/claim-resume
 docs[1]{path,scope,note}:
   README.md,project,Claim-based resumption and measured public example
+close_reason: "Users gained read-only claim resumption with net changes, recoverable omissions, real tracker tests, and a recorded token comparison."
 body: ""

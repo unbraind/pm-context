@@ -3,13 +3,19 @@ title: Split quick PR CI from exhaustive local deep validation
 description: "Fleet CI v2; companion pm-cli-website-dyhg. Preserve required checks and committed dist verification, reduce deterministic seed depth for PRs, retain exhaustive npm/Bun gates after merge and nightly."
 type: Task
 pm_format_version: 2
-status: in_progress
+status: closed
 priority: 2
 tags[4]: ci,"gh:unbraind/pm-context#234","gh:unbraind/pm-context#235",performance
 created_at: "2026-11-15T11:43:07.824Z"
-updated_at: "2026-11-19T05:04:17.243Z"
+updated_at: "2026-12-28T19:10:54.308Z"
+closed_at: "2026-12-28T19:10:54.287Z"
+completed_at: "2026-11-15T15:20:23.000Z"
 author: codex-sol
 acceptance_criteria: Required test (22) and test (26) checks remain; docs-only fast path; full original gates retained in deep tier; unchanged coverage thresholds; evidence and timing recorded
+release: v2026.11.16
+resolution: "Pull requests run quick required checks, and the full npm and Bun release checks passed at unchanged thresholds in the deep tier on main."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: https://github.com/unbraind/pm-context/actions/runs/51762940498 (checked 2026-12-25)"
 comments[14]{created_at,author,text}:
   "2026-11-15T11:43:10.343Z",codex-sol,"Search found no matching flaky or CI performance task. Existing pm-context-3zzd owns release changelog drift and remains separate. Required contexts are exactly test (22) and test (26); CodeQL is not required. Pilot PR is unbraind/pm-csv#258. Plan: hosted quick PR matrix, exhaustive local deep matrix, deterministic seed prefixes, unchanged coverage gates, bounded validation and early PR feedback. Companion: pm-cli-website-dyhg."
   "2026-11-15T11:45:13.803Z",codex-sol,"Detailed baseline log: run 43629665845 Node 22 execution 15m51s, Node 26 8m05s, queue-inclusive run 56m02s. Slowest seed corpora: answer reduction 113.59s, shared evidence 111.74s, task phase 80.55s, phase restoration 73.63s. Run 43623071562 --log-failed was empty; individual job log confirms npm release gate passed and changelog:check failed. No timed test failure was reported there. Removed unrelated since-packing one-second assertion in favor of its existing whole-pack serialization count and exact bytes. Release verifier files remain untouched."
@@ -91,4 +97,5 @@ tests[5]:
 docs[2]{path,scope}:
   .github/workflows/codeql.yml,project
   docs/ci-tiers.md,project
+close_reason: "Pull requests run quick required checks, and the full npm and Bun release checks passed at unchanged thresholds in the deep tier on main."
 body: ""

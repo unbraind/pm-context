@@ -3,13 +3,19 @@ title: Reduce context with declared answer-preservation proofs
 description: "Accept an explicit finite decision table and source-fragment dependencies. Exhaustively prove which declared input values cannot affect the answer, omit only invariant fragments, and retain branch irrelevance certificates. Coverage packing selects evidence; shared factoring deduplicates it; pm-jev proposes answers but cannot supply this proof."
 type: Feature
 pm_format_version: 2
-status: in_progress
+status: closed
 priority: 2
 tags[5]: answer-preservation,context,"gh:unbraind/pm-context#213",proof,reduction
 created_at: "2026-11-05T06:03:31.478Z"
-updated_at: "2026-11-05T14:01:37.663Z"
+updated_at: "2026-12-28T19:11:10.581Z"
+closed_at: "2026-12-28T19:11:10.551Z"
+completed_at: "2026-11-05T16:06:59.000Z"
 author: codex-agent
 acceptance_criteria: Every declared routing input combination produces the same full and reduced answer with at least 50 percent fewer measured UTF-8 bytes including proofs; unsupported predicates retain evidence and report unknown; typed SDK and CLI with JSON/TOON and actionable refusals; non-git real public tracker validation; seeded 500-sequence producer/validator and SDK-state replay tests; packed npm/Bun installation acceptance; unchanged CI release gates pass.
+release: v2026.11.13
+resolution: "Full and reduced answers agreed for every declared input, and the reduced form of real tracker data was 66 percent smaller with its proofs included."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: docs/answer-reduction-validation.md; https://github.com/unbraind/pm-context/actions/runs/47512858714 (checked 2026-12-25)"
 comments[27]{created_at,author,text}:
   "2026-11-05T06:04:14.364Z",codex-agent,"Overlap check against main: pm CLI 2026.11.4 public context-packing declarations expose candidate selection and projections, without finite-domain answer-preservation certificates. Existing evidence-packing.ts covers criteria, shared-evidence.ts factors exact revision/value pairs, and pm-jev counterfactual.ts produces model-dependent explanations. None proves declared deterministic routing invariance. Plan: bounded exhaustive first-match equality table, revision-bound source reads through createSharedEvidenceReader, cofactor certificates for each omitted variable branch, conservative unknown predicates, common JSON/TOON producer/validator, read-only non-git and packed-launcher acceptance. This feature introduces no tracker imports, writes, retry journal, outbox, claims or mutable shared state; all tracker state remains SDK-owned."
   "2026-11-05T06:16:12.529Z",codex-agent,"Implemented bounded exhaustive eq/neq first-match routing, exact cofactor comparisons and branch certificates, revision-bound fragments, per-source unknowns and shared producer-derived JSON/TOON validation. Public origin/main snapshot 363e8bc: 102 items; four distinct descriptions totaling 5071 UTF-8 bytes. Full/reduced JSON 7600/2526 bytes (66.7632 percent saved); TOON 7625/2547 (66.5967 percent). All four combinations agree; four omitted fragments reference two proved background branches; read-only snapshot fingerprint unchanged. Disposable-copy behavioral reverts: disabling omission and bypassing stale-revision comparison each fail the routing regression after rebuild. Focused new-module coverage initially measured 100 percent across all four c8 dimensions; final seeded-model and packed runs are pending."
@@ -79,4 +85,5 @@ docs[2]:
   - path: docs/answer-reduction.md
     scope: project
     note: Explicit UTF-16 traversal versus UTF-8 wire limits
+close_reason: "Full and reduced answers agreed for every declared input, and the reduced form of real tracker data was 66 percent smaller with its proofs included."
 body: ""

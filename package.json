@@ -25,7 +25,7 @@
     "pack:dry-run": "npm pack --dry-run",
     "changelog:full": "pm-changelog --dependency-updates --pm-root .agents/pm --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-context/blob/main/.agents/pm --respect-item-release --pm-bin ./node_modules/.bin/pm --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
     "changelog:check": "npm run changelog:full -- --check",
-    "release:check": "npm run typecheck && npm run lint && npm run duplication && npm run verify:release-workflow && npm run docstring && npm run build && npm run coverage && npm run audit:prod && npm run pack:dry-run && npm run verify:release-publish-attestation && npm run verify:release-changelog-date",
+    "release:check": "pm health --strict-exit --require-merge-drivers && npm run typecheck && npm run lint && npm run duplication && npm run verify:release-workflow && npm run docstring && npm run build && npm run coverage && npm run audit:prod && npm run pack:dry-run && npm run verify:release-publish-attestation && npm run verify:release-changelog-date",
     "prepublishOnly": "npm run release:check",
     "prepare": "node scripts/prepare-merge-driver.ts",
     "merge:install": "pm merge install",
