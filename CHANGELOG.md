@@ -6,6 +6,10 @@
 
 - A handoff does not say why work is blocked or when it is done ([pm-context-handoff-reasons](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-handoff-reasons.toon))
 
+### Other
+
+- Describe the declarations that the docstring check did not see ([pm-context-docstrings-after-interfaces](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-docstrings-after-interfaces.toon))
+
 ## 2026.12.27 - 2026-12-27
 
 ### Dependencies
