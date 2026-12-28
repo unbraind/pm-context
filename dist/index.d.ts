@@ -181,8 +181,8 @@ export interface RenderOptions {
     statusRegistry?: RuntimeStatusRegistry;
 }
 /**
- * The whole answer of a context read: the chosen items, their neighbours, links, changed files that no item claims
- * and the command that links them. The agent handoff is built from it and shortens it.
+ * The whole answer of a context read: the chosen items, their neighbours and links. A read by files adds the changed
+ * files that no item claims and the command that explains how to link them. The agent handoff shortens this answer.
  */
 export interface ContextPack {
     generatedAt: string;
@@ -224,7 +224,7 @@ export interface ContextPack {
 }
 /**
  * The shorter agent answer built from a context pack: counts instead of every item, at most twelve links, and the
- * exact argv that builds the same answer again.
+ * argv that reads the same selection again. That argv does not repeat a JSON format.
  */
 export interface AgentHandoff {
     generatedAt: string;
