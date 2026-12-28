@@ -2,12 +2,18 @@ id: pm-context-option-contract-1114
 title: Adopt pm-cli option contract and current pm-toolchain
 description: Supersede Dependabot PR 227 while retaining invalid guard refusals and proving normalized check paths are enforced.
 type: Chore
-status: in_progress
+status: closed
 priority: 2
 tags[3]: dependencies,"gh:unbraind/pm-context#227","gh:unbraind/pm-context#228"
 created_at: "2026-11-14T10:46:54.905Z"
-updated_at: "2026-11-14T16:55:08.595Z"
+updated_at: "2026-12-28T19:11:03.290Z"
+closed_at: "2026-12-28T19:11:03.263Z"
+completed_at: "2026-11-14T19:00:04.000Z"
 author: codex-toolchain-1114a
+release: v2026.11.16
+resolution: "Context adopted the host option contract, retained typed refusals for invalid check paths, and passed both release gates."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: index.ts:1699; test/next-evidence.test.ts:171; .agents/pm/chores/pm-context-option-contract-1114.toon"
 comments[13]{created_at,author,text}:
   "2026-11-14T10:47:28.353Z",codex-toolchain-1114a,"Failure -> cause -> fix: supplied unusable CLI guards test treats check:false/0 as invalid types -> GH-1665 (pm-cli CHANGELOG 2026.11.8) now coerces them into the valid CLI filename strings false/0 -> replace the unusable-check cases with tab and nonbreaking-space strings and retain explicit empty/blank/null refusals before packet access. Keep format:false/0 as unsupported-format refusals. Additionally create valid plans under both normalized filenames, prove each check succeeds, then tamper with its cost and require INVALID_PLAN exit 2. Both source and compiled harnesses run the corpus; the complete tracker fingerprint must remain unchanged. No production source or threshold change."
   "2026-11-14T10:49:48.864Z",codex-toolchain-1114a,"Verification: the changed guard corpus passes with both source and compiled modules, including valid normalized filenames, tampered-plan refusals and unchanged tracker fingerprint. npm/Bun typecheck, build:test and docstring gate (63 declarations) pass. The linked full next-evidence file remains running through its existing 500-operation SDK-read corpus; release gates are queued serially with unchanged thresholds. The original current-pin guard case fails before adaptation, providing migration revert proof. No production source changed and no standalone lint script is declared."
@@ -55,4 +61,5 @@ tests[3]:
       created_at: "2026-11-14T16:16:58.124Z"
       source_kind: local_mutation
       source_ref: chore/adopt-pm-cli-option-contract
+close_reason: "Context adopted the host option contract, retained typed refusals for invalid check paths, and passed both release gates."
 body: ""

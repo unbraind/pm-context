@@ -2,11 +2,19 @@ id: pm-context-jvab
 title: Resolve the development coverage glob audit advisory
 description: The general npm audit reports GHSA-3g3m-2fjr-6pw4 through the existing development chain c8 12.0.0 to test-exclude 8.0.0 to glob 13.0.6. The same versions are on main. Track the development dependency remediation and retain the current coverage thresholds.
 type: Chore
-status: open
+status: closed
 priority: 2
 tags[3]: coverage,dev-dependencies,security
 created_at: "2026-11-24T07:11:44.812Z"
-updated_at: "2026-11-24T07:11:44.812Z"
+updated_at: "2026-12-28T19:28:02.883Z"
+closed_at: "2026-12-28T19:28:02.869Z"
+completed_at: "2026-12-12T17:07:49.000Z"
 author: codex-agent
 acceptance_criteria: Audit the development and production graphs; resolve the development advisory with a compatible dependency or update; rerun npm and Bun release checks at their existing thresholds
+release: v2026.12.13
+resolution: "Duplicate of pm-context-ual0, which the changelog already lists. The lock moved to glob 14.0.9, npm audit reports no vulnerabilities, and the full npm and Bun release checks passed."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: package-lock.json; https://github.com/unbraind/pm-context/actions/runs/51762940498 (checked 2026-12-25)"
+close_reason: "Duplicate of pm-context-ual0, which the changelog already lists. The lock moved to glob 14.0.9, npm audit reports no vulnerabilities, and the full npm and Bun release checks passed."
+duplicate_of: pm-context-ual0
 body: ""

@@ -18,7 +18,7 @@ packs for selected items and their dependency neighborhood.
 ## Install
 
 ```bash
-pm install github.com/unbraind/pm-context --project
+pm package install github.com/unbraind/pm-context --project
 ```
 
 ## Usage
