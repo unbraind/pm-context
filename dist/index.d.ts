@@ -224,7 +224,7 @@ export interface ContextPack {
 }
 /**
  * The shorter agent answer built from a context pack: counts instead of every item, at most twelve links, and the
- * argv that reads the same selection again. That argv does not repeat a JSON format.
+ * argv that reads the same selection again in the same format.
  */
 export interface AgentHandoff {
     generatedAt: string;
@@ -315,7 +315,10 @@ export interface SuggestedAgentCommandInput {
     includeClosed: boolean;
     neighborhood: boolean;
     neighborhoodDepth: number;
+    /** Asks for the agent answer by name, for a command whose default is another one. */
     includeFormatFlag?: boolean;
+    /** Set when the answer is JSON, so that the command that refreshes it answers in JSON too. */
+    json?: boolean;
     compress?: boolean;
     includeDeps?: boolean;
     maxItems?: number;

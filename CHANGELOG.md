@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- The command that refreshes a JSON answer asks for JSON ([pm-context-context-refresh-keeps-json](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-context-refresh-keeps-json.toon))
 - A handoff does not say why work is blocked or when it is done ([pm-context-handoff-reasons](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-handoff-reasons.toon))
 
 ### Other

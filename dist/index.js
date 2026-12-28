@@ -203,8 +203,8 @@ export function buildSuggestedAgentCommandArgv(input) {
         if (input.selection.tag)
             args.push("--tag", input.selection.tag);
     }
-    if (input.includeFormatFlag)
-        args.push("--format", "agent");
+    if (input.json || input.includeFormatFlag)
+        args.push("--format", input.json ? "json" : "agent");
     if (input.limit !== input.defaultLimit)
         args.push("--limit", String(input.limit));
     if (input.recentLimit !== input.defaultRecentLimit)
@@ -1427,6 +1427,7 @@ function setupCommands(api) {
                 neighborhood,
                 neighborhoodDepth,
                 includeFormatFlag: true,
+                json: format === "json",
                 compress,
                 includeDeps,
                 maxItems,
@@ -1651,6 +1652,7 @@ function setupCommands(api) {
             });
             const suggestedArgv = buildSuggestedAgentCommandArgv({
                 commandName: "context-handoff",
+                json: format === "json",
                 selection,
                 limit,
                 defaultLimit: contextHandoffDefaultLimit,
