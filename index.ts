@@ -2093,7 +2093,7 @@ function setupCommands(api: ExtensionApi): void {
 /** Register context commands and renderers with checked host behavior and package metadata. */
 export default {
   name: "pm-context",
-  version: "2026.12.27",
+  version: "2026.12.28",
   description: "Generate deterministic pm context packs for agent handoffs, reviews, and status briefs",
   activate(api: ExtensionApi) {
     setupCommands(api);
