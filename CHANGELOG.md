@@ -7,6 +7,10 @@
 - Reduce context with declared answer-preservation proofs ([pm-context-ubo1](https://github.com/unbraind/pm-context/blob/main/.agents/pm/features/pm-context-ubo1.toon)) (recorded late, declared release v2026.11.13)
 - Resume an item from the last recorded claim ([pm-context-claim-resume](https://github.com/unbraind/pm-context/blob/main/.agents/pm/features/pm-context-claim-resume.toon)) (recorded late, declared release v2026.11.19)
 
+### Fixed
+
+- A comment with many empty lines holds up the delta ([pm-context-linear-handoff](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-linear-handoff.toon))
+
 ### Other
 
 - Adopt pm-cli 2026.11.24 host-aligned SDK behaviour ([pm-context-j4ca](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-j4ca.toon)) (recorded late, declared release v2026.11.26)

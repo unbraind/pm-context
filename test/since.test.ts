@@ -522,3 +522,22 @@ test("metadata ancestor replacements still recompute indirect blockers", async (
   const delta = await f.pack({ cursor: baseline.cursor });
   assert.ok(delta.changes.some((row) => row.id === waiting && row.kinds.includes("unblocked")));
 });
+
+test("a handoff is found behind empty lines, and a comment of only lines does not hold up the delta", async (t) => {
+  const f = await fixture(t);
+  const id = (await create({ title: "Shared work", author: "agent-a" }, f.client)).item.id;
+  const { cursor } = await f.pack({ from: epoch });
+  await comments(id, { add: "Done so far.\n\n \t Hand-over : take the review", author: "agent-a" }, f.client);
+  const first = await f.pack({ cursor });
+  assert.ok(first.changes.some((row) => row.kinds.includes("handoff")));
+  /** Time the delta after a comment of 65,000 characters. The same work with letters shows how fast this machine is now. */
+  const timed = async (filler: string, cursor: string) => {
+    await comments(id, { add: `Gap${filler.repeat(65_000)}end`, author: "agent-a" }, f.client);
+    const started = performance.now(), pack = await f.pack({ cursor });
+    assert.ok(pack.changes.every((row) => !row.kinds.includes("handoff")));
+    return { took: performance.now() - started, cursor: pack.cursor };
+  };
+  const letters = await timed("x", first.cursor), lines = await timed("\n", letters.cursor);
+  // Every empty line was a new start for the earlier pattern: two to seven seconds more than for letters.
+  assert.ok(lines.took < 3 * letters.took + 750, `${lines.took} ms after ${letters.took} ms`);
+});
