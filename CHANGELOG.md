@@ -7,12 +7,9 @@
 - Reduce context with declared answer-preservation proofs ([pm-context-ubo1](https://github.com/unbraind/pm-context/blob/main/.agents/pm/features/pm-context-ubo1.toon)) (recorded late, declared release v2026.11.13)
 - Resume an item from the last recorded claim ([pm-context-claim-resume](https://github.com/unbraind/pm-context/blob/main/.agents/pm/features/pm-context-claim-resume.toon)) (recorded late, declared release v2026.11.19)
 
-### Security
-
-- Resolve the development coverage glob audit advisory ([pm-context-jvab](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-jvab.toon)) (recorded late, declared release v2026.12.13)
-
 ### Other
 
+- Adopt pm-cli 2026.11.24 host-aligned SDK behaviour ([pm-context-j4ca](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-j4ca.toon)) (recorded late, declared release v2026.11.26)
 - Adopt pm-cli option contract and current pm-toolchain ([pm-context-option-contract-1114](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-option-contract-1114.toon)) (recorded late, declared release v2026.11.16)
 - Adopt SDK codecs and UTF-8 context receipt accounting ([pm-context-sdk-codecs-utf8](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-sdk-codecs-utf8.toon)) (recorded late, declared release v2026.11.13)
 - Adopt the released reusable Daily Release caller ([pm-context-release-caller-rollout](https://github.com/unbraind/pm-context/blob/main/.agents/pm/tasks/pm-context-release-caller-rollout.toon)) (recorded late, declared release v2026.11.16)
