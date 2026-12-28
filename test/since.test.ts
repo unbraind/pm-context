@@ -530,10 +530,14 @@ test("a handoff is found behind empty lines, and a comment of only lines does no
   await comments(id, { add: "Done so far.\n\n \t Hand-over : take the review", author: "agent-a" }, f.client);
   const first = await f.pack({ cursor });
   assert.ok(first.changes.some((row) => row.kinds.includes("handoff")));
-  // Every empty line was a new start for the earlier pattern: seven seconds for this comment.
-  await comments(id, { add: `Gap${"\n".repeat(65_000)}end`, author: "agent-a" }, f.client);
-  const started = performance.now();
-  const second = await f.pack({ cursor: first.cursor });
-  assert.ok(second.changes.every((row) => !row.kinds.includes("handoff")));
-  assert.ok(performance.now() - started < 4_000);
+  /** Time the delta after a comment of 65,000 characters. The same work with letters shows how fast this machine is now. */
+  const timed = async (filler: string, cursor: string) => {
+    await comments(id, { add: `Gap${filler.repeat(65_000)}end`, author: "agent-a" }, f.client);
+    const started = performance.now(), pack = await f.pack({ cursor });
+    assert.ok(pack.changes.every((row) => !row.kinds.includes("handoff")));
+    return { took: performance.now() - started, cursor: pack.cursor };
+  };
+  const letters = await timed("x", first.cursor), lines = await timed("\n", letters.cursor);
+  // Every empty line was a new start for the earlier pattern: seven seconds more than for letters.
+  assert.ok(lines.took < 5 * letters.took + 2_000, `${lines.took} ms after ${letters.took} ms`);
 });
