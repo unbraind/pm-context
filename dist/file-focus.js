@@ -5,6 +5,7 @@ import { readdir } from "node:fs/promises";
 import { PmCliError, getActiveExtensionRegistrations, readLocatedItem, readSettings, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
 /** Actionable usage failure from Git discovery or path validation. */
 export class FileFocusError extends PmCliError {
+    /** Every failure of this kind exits with 2, because the repair is a different argument and not a retry. */
     exitCode = 2;
     constructor(code, message, options, retryArgv) {
         const retry = retryArgv === undefined ? undefined : buildSuggestedCommand(retryArgv);

@@ -10,7 +10,9 @@ export interface FileFocus {
 }
 /** Actionable usage failure from Git discovery or path validation. */
 export declare class FileFocusError extends PmCliError {
+    /** Every failure of this kind exits with 2, because the repair is a different argument and not a retry. */
     readonly exitCode = 2;
+    /** Stable category that tells a caller which Git or path check failed without reading the message. */
     readonly code: "NOT_GIT_REPOSITORY" | "UNKNOWN_BASE" | "GIT_FAILED" | "INVALID_FILE_FOCUS" | "TRACKER_READ_FAILED";
     constructor(code: FileFocusError["code"], message: string, options?: ErrorOptions, retryArgv?: string[]);
 }

@@ -145,6 +145,7 @@ export interface PmItem {
   [key: string]: unknown;
 }
 
+/** The most hops `--neighborhood-depth` may ask for; a larger number is cut to this. */
 export const MAX_NEIGHBORHOOD_DEPTH = 5;
 
 /**
@@ -227,6 +228,7 @@ export interface ContextPackDepInfo {
   dependedBy: string[];
 }
 
+/** How markdown is written: which sections, whether to compress, and the status roles. An absent option means the default of the SDK. */
 export interface RenderOptions {
   sections?: string[];
   compress?: boolean;
@@ -234,6 +236,10 @@ export interface RenderOptions {
   statusRegistry?: RuntimeStatusRegistry;
 }
 
+/**
+ * The whole answer of a context read: the chosen items, their neighbours and links. A read by files adds the changed
+ * files that no item claims and the command that explains how to link them. The agent handoff shortens this answer.
+ */
 export interface ContextPack {
   generatedAt: string;
   filters: {
@@ -265,6 +271,10 @@ export interface ContextPack {
   deps?: ContextPackDepInfo[];
 }
 
+/**
+ * The shorter agent answer built from a context pack: counts instead of every item, at most twelve links, and the
+ * argv that reads the same selection again. That argv does not repeat a JSON format.
+ */
 export interface AgentHandoff {
   generatedAt: string;
   counts: {
@@ -291,6 +301,10 @@ export interface AgentHandoff {
   suggestedArgv: string[];
 }
 
+/**
+ * The item selectors once the options are read. `inferredStatus` is true when the status came from the default rather
+ * than from the caller; the JSON answer then reports it as defaulted.
+ */
 export interface SelectionOptions {
   ids: string[];
   status?: string;
@@ -304,6 +318,7 @@ interface RenderedCommandResult {
   output: string;
 }
 
+/** Wraps finished text so the command runner prints it as is, with exactly one trailing newline. */
 export function renderedCommandResult(output: string): RenderedCommandResult {
   // Ensure the rendered payload ends with exactly one trailing newline. Every
   // render producer already terminates with `\n`, so the `endsWith` arm is the
@@ -328,6 +343,10 @@ function renderCommandResult(context: { result?: unknown } | null | undefined): 
   return isRenderedCommandResult(context?.result) ? context.result.output : null;
 }
 
+/**
+ * What the suggested-command builders need: the command, the selection and every limit in its effective form, so that
+ * only values that differ from their default appear in the command.
+ */
 export interface SuggestedAgentCommandInput {
   commandName: "context-pack" | "context-handoff";
   selection: SelectionOptions;
@@ -346,6 +365,7 @@ export interface SuggestedAgentCommandInput {
   sections?: string[];
 }
 
+/** Takes a list or a comma-separated string, trims every entry and drops the empty ones; nested arrays are flattened. */
 function asArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(asArray);
   if (typeof value !== "string") return [];
@@ -355,6 +375,7 @@ function asArray(value: unknown): string[] {
     .filter(Boolean);
 }
 
+/** Reads a flag under any of its spellings; `true`, the text `true` and `1` count as set, anything else as off. */
 function boolOption(options: Record<string, unknown>, ...keys: string[]): boolean {
   return keys.some((key) => {
     const value = options[key];
@@ -362,6 +383,7 @@ function boolOption(options: Record<string, unknown>, ...keys: string[]): boolea
   });
 }
 
+/** The first non-blank string among the keys, trimmed; a blank value counts as absent. */
 function stringOption(options: Record<string, unknown>, ...keys: string[]): string | undefined {
   for (const key of keys) {
     const value = options[key];
@@ -370,6 +392,7 @@ function stringOption(options: Record<string, unknown>, ...keys: string[]): stri
   return undefined;
 }
 
+/** Reads a whole number of at least 1. An absent or empty value gives the fallback; a bad one is a usage error that names the flag. */
 function intOption(options: Record<string, unknown>, key: string, fallback: number): number {
   const raw = options[key];
   if (raw === undefined || raw === null || raw === "") return fallback;
@@ -380,6 +403,7 @@ function intOption(options: Record<string, unknown>, key: string, fallback: numb
   return parsed;
 }
 
+/** Cleans and de-duplicates the requested sections and refuses any the chosen format does not have; JSON has none at all. */
 export function validateSections(format: "markdown" | "agent" | "json", values: string[]): string[] {
   const sections = Array.from(new Set(values.map((value) => value.trim().toLowerCase()).filter(Boolean)));
   if (sections.length === 0) return sections;
@@ -397,6 +421,7 @@ export function validateSections(format: "markdown" | "agent" | "json", values: 
   return sections;
 }
 
+/** Like `intOption`, but 0 is allowed and the error names the first of several key spellings. */
 function intOptionMin0(options: Record<string, unknown>, keys: string[], fallback: number): number {
   for (const key of keys) {
     const raw = options[key];
@@ -410,6 +435,10 @@ function intOptionMin0(options: Record<string, unknown>, keys: string[], fallbac
   return fallback;
 }
 
+/**
+ * Reads the selectors, accepting `ids` as well as `id` and `state` as well as `status`. The fallback status is
+ * applied only when nothing was selected and is then marked as inferred.
+ */
 export function resolveSelectionOptions(
   options: Record<string, unknown>,
   defaults: { fallbackStatus?: string } = {},
@@ -425,6 +454,7 @@ export function resolveSelectionOptions(
   return { ids, status: defaults.fallbackStatus, type, tag, inferredStatus: true };
 }
 
+/** Turns ids into `--id` for one and `--ids` with a joined list for more; an empty list adds nothing. */
 function idSelectorArgs(ids: string[]): string[] {
   const normalizedIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
   if (normalizedIds.length === 0) return [];
