@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The daily issue sync fails as soon as an issue changed ([pm-context-sync-journal-format](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-sync-journal-format.toon))
+
 ## 2026.12.29 - 2026-12-29
 
 ### Added
