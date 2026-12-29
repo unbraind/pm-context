@@ -23,10 +23,10 @@ import { writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { resolveFileFocus, matchFileFocus, rankFileFocus, renderFileFocus, fileLinkCommand, readFileFocusItems } from "./file-focus.js";
 import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, SETTINGS_DEFAULTS, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
-import { listAllComplete } from "@unbrained/pm-cli/sdk/core";
 import { buildItemContextRelevanceCandidates, certifyCompleteListResult, PmCompleteListValidationError, defaultScoreContextCandidates, packContextCandidates, recordContextUsageServing, readContextUsageAffinity, } from "@unbrained/pm-cli/sdk/query";
 import { DEFAULT_REPORT_LIMIT, renderUsageReport, reportContextUsage, resolveSince } from "./context-usage.js";
 import { recordReceiptUsage, reportContextReceipts, renderReceiptReport, serveContextReceipt } from "./context-receipts.js";
+import { trackerClient, withPackageTypes } from "./package-types.js";
 /** Stable failure categories reported by context command handlers. */
 export const EXIT_CODE = {
     GENERIC_FAILURE: 1,
@@ -934,9 +934,13 @@ export function assertListResultComplete(result) {
             }]);
     }
 }
-/** Read all types and lifecycle states without extension side effects, preserving SDK refusals. */
-export async function readPmItems(pmRoot, list = listAllComplete) {
-    const result = await list({ includeBody: true }, { pmRoot, noExtensions: true });
+/**
+ * Read all types and lifecycle states, with the item types of the installed
+ * packages and without extension side effects, preserving SDK refusals.
+ * Outside a running pm there are no installed packages and the read is unchanged.
+ */
+export async function readPmItems(pmRoot, list = (client) => client.listAllComplete({ includeBody: true })) {
+    const result = await withPackageTypes(pmRoot, () => list(trackerClient(pmRoot)));
     assertListResultComplete(result);
     return result.items;
 }

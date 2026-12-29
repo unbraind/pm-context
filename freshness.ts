@@ -5,7 +5,7 @@ import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { constants, closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { PmCliError, readSettingsWithMetadata, locateItem, readLocatedItem, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
+import { PmCliError, getActiveExtensionRegistrations, readSettingsWithMetadata, locateItem, readLocatedItem, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
 
 /** Hard ceilings for untrusted packet inputs and agent-sized resume output. */
 export const FRESHNESS_LIMITS = { input_bytes: 262144, sections: 256, sources: 1024, evidence_bytes: 8388608 } as const;
@@ -254,7 +254,7 @@ export function createFreshnessReader(pmRoot: string, evidenceRoot: string): Fre
     }
     let value: Record<string, unknown>;
     if (source.kind === "item") {
-      const located = await locateItem(pmRoot, source.id, settings.id_prefix, settings.item_format, resolveItemTypeRegistry(settings).type_to_folder);
+      const located = await locateItem(pmRoot, source.id, settings.id_prefix, settings.item_format, resolveItemTypeRegistry(settings, getActiveExtensionRegistrations()).type_to_folder);
       if (!located) throw new Error("Missing source");
       const bytes = readFreshnessFile(located.itemPath);
       const warnings: string[] = [];

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   createOutputOmissionReceipt, encodeToon,
   estimatePmOutputTokens, fitOutputEnvelope,
-  getHistoryPath, locateItem, PmCliError, readHistoryEntries,
+  getActiveExtensionRegistrations, getHistoryPath, locateItem, PmCliError, readHistoryEntries,
   readLocatedItem, readSettingsWithMetadata, replayHistoryToTarget, resolveContextIntentContract,
   resolveItemTypeRegistry, verifyHistoryEntries,
 } from "@unbrained/pm-cli/sdk";
@@ -84,7 +84,7 @@ function refusal(code: string, message: string, remedy: string): PmCliError {
 async function readClaimSource(pmRoot: string, id: string) {
   try {
     const { settings, warnings } = await readSettingsWithMetadata(pmRoot);
-    const located = await locateItem(pmRoot, id, settings.id_prefix, settings.item_format, resolveItemTypeRegistry(settings).type_to_folder);
+    const located = await locateItem(pmRoot, id, settings.id_prefix, settings.item_format, resolveItemTypeRegistry(settings, getActiveExtensionRegistrations()).type_to_folder);
     if (!located || warnings.length) throw new Error("Item source unavailable");
     const itemWarnings: string[] = [];
     const [{ document }, history] = await Promise.all([
