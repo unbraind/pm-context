@@ -22,7 +22,7 @@ import { buildSincePack, encodeSincePack } from "./since.js";
 import { writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { resolveFileFocus, matchFileFocus, rankFileFocus, renderFileFocus, fileLinkCommand, readFileFocusItems } from "./file-focus.js";
-import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, SETTINGS_DEFAULTS, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
+import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, SETTINGS_DEFAULTS, normalizeStatusInput, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
 import { buildItemContextRelevanceCandidates, certifyCompleteListResult, PmCompleteListValidationError, defaultScoreContextCandidates, packContextCandidates, recordContextUsageServing, readContextUsageAffinity, } from "@unbrained/pm-cli/sdk/query";
 import { DEFAULT_REPORT_LIMIT, renderUsageReport, reportContextUsage, resolveSince } from "./context-usage.js";
 import { recordReceiptUsage, reportContextReceipts, renderReceiptReport, serveContextReceipt } from "./context-receipts.js";
@@ -249,8 +249,15 @@ function itemType(item) {
 }
 /** Tell whether a status ends the work, as the workspace defines it. Without a workspace, the names that old trackers used count. */
 function isFinished(status, registry) {
-    const normalized = status.toLowerCase();
-    return registry ? registry.terminal_statuses.has(normalized) : ["closed", "done", "canceled", "cancelled"].includes(normalized);
+    if (registry)
+        return registry.terminal_statuses.has(normalizeStatusInput(status, registry) ?? "");
+    return ["closed", "done", "canceled", "cancelled"].includes(status.toLowerCase());
+}
+/** Tell whether the item that comes first in a relation is finished, whether or not a pack shows that item. */
+function isSettled(rel, byId, options) {
+    const definition = (options.relationshipRegistry ?? createRelationshipKindRegistry()).resolve(rel.kind);
+    const first = definition?.ordering ? byId.get(definition.precedence === "target_before_source" ? rel.to : rel.from) : undefined;
+    return first !== undefined && isFinished(itemStatus(first), options.statusRegistry);
 }
 /** Status roles for callers that have no workspace. */
 const DEFAULT_STATUSES = resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema);
@@ -516,7 +523,8 @@ export function buildContextPack(allItems, options = {}) {
         items: packItems,
         neighbors: packNeighbors,
         links: buildLinks(selectedAndNeighbors),
-        relationships: allRelationships.filter((rel) => focusIdsFinal.has(rel.from) || focusIdsFinal.has(rel.to)),
+        relationships: allRelationships.filter((rel) => focusIdsFinal.has(rel.from) || focusIdsFinal.has(rel.to))
+            .map((rel) => isSettled(rel, byId, options) ? { ...rel, settled: true } : rel),
         deps,
     };
 }
@@ -745,7 +753,7 @@ export function buildAgentHandoff(pack, options = {}) {
         if (!focusIds.has(itemId))
             return [];
         // What is finished blocks nothing any more.
-        if (isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry))
+        if (rel.settled || isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry))
             return [];
         return [{
                 itemId,

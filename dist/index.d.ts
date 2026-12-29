@@ -212,10 +212,12 @@ export interface ContextPack {
         kind: "doc" | "file";
         value: string;
     }>;
+    /** `settled` marks a relation whose first item is finished, so that it holds nothing up. That item can be missing from the pack. */
     relationships: Array<{
         from: string;
         to: string;
         kind: string;
+        settled?: true;
     }>;
     unlinked_changed_files?: string[];
     /** Literal argv template for attaching a file link. */

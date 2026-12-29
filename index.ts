@@ -54,6 +54,7 @@ import {
   createRelationshipKindRegistry,
   readSettings,
   SETTINGS_DEFAULTS,
+  normalizeStatusInput,
   resolveRuntimeStatusRegistry,
   resolveWorkspaceRelationshipKindRegistry,
 } from "@unbrained/pm-cli/sdk";
@@ -265,7 +266,8 @@ export interface ContextPack {
   items: PmItem[];
   neighbors: PmItem[];
   links: Array<{ itemId: string; kind: "doc" | "file"; value: string }>;
-  relationships: Array<{ from: string; to: string; kind: string }>;
+  /** `settled` marks a relation whose first item is finished, so that it holds nothing up. That item can be missing from the pack. */
+  relationships: Array<{ from: string; to: string; kind: string; settled?: true }>;
   unlinked_changed_files?: string[];
   /** Literal argv template for attaching a file link. */
   link_command?: SuggestedCommand;
@@ -520,8 +522,15 @@ function itemType(item: PmItem): string {
 
 /** Tell whether a status ends the work, as the workspace defines it. Without a workspace, the names that old trackers used count. */
 function isFinished(status: string, registry?: RuntimeStatusRegistry): boolean {
-  const normalized = status.toLowerCase();
-  return registry ? registry.terminal_statuses.has(normalized) : ["closed", "done", "canceled", "cancelled"].includes(normalized);
+  if (registry) return registry.terminal_statuses.has(normalizeStatusInput(status, registry) ?? "");
+  return ["closed", "done", "canceled", "cancelled"].includes(status.toLowerCase());
+}
+
+/** Tell whether the item that comes first in a relation is finished, whether or not a pack shows that item. */
+function isSettled(rel: { from: string; to: string; kind: string }, byId: ReadonlyMap<string, PmItem>, options: Pick<ContextPackOptions, "relationshipRegistry" | "statusRegistry">): boolean {
+  const definition = (options.relationshipRegistry ?? createRelationshipKindRegistry()).resolve(rel.kind);
+  const first = definition?.ordering ? byId.get(definition.precedence === "target_before_source" ? rel.to : rel.from) : undefined;
+  return first !== undefined && isFinished(itemStatus(first), options.statusRegistry);
 }
 
 /** Status roles for callers that have no workspace. */
@@ -776,7 +785,8 @@ export function buildContextPack(allItems: PmItem[], options: ContextPackOptions
     items: packItems,
     neighbors: packNeighbors,
     links: buildLinks(selectedAndNeighbors),
-    relationships: allRelationships.filter((rel) => focusIdsFinal.has(rel.from) || focusIdsFinal.has(rel.to)),
+    relationships: allRelationships.filter((rel) => focusIdsFinal.has(rel.from) || focusIdsFinal.has(rel.to))
+      .map((rel) => isSettled(rel, byId, options) ? { ...rel, settled: true as const } : rel),
     deps,
   };
 }
@@ -1022,7 +1032,7 @@ export function buildAgentHandoff(
     const blockedBy = targetFirst ? rel.to : rel.from;
     if (!focusIds.has(itemId)) return [];
     // What is finished blocks nothing any more.
-    if (isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry)) return [];
+    if (rel.settled || isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry)) return [];
     return [{
       itemId,
       blockedBy,
