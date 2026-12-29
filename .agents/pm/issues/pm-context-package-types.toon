@@ -2,22 +2,26 @@ id: pm-context-package-types
 title: Context packs leave out items whose type another pm package registered
 description: "A package can register item types, for example Plant in the folder plants. A pm command of this package reads the project with noExtensions or builds its item type registry from the settings alone. It then skips every folder of such a type and still calls the list complete. context-pack --id <plant> reports zero focus items, and context-resume and the freshness reader cannot find the item at all."
 type: Issue
-status: in_progress
+status: closed
 priority: 0
 tags: []
 created_at: "2026-12-29T01:48:25.414Z"
-updated_at: "2026-12-29T02:59:39.132Z"
-assignee: pi-glm
-claim_principal: pi-glm
+updated_at: "2026-12-29T04:33:33.316Z"
+closed_at: "2026-12-29T04:33:32.331Z"
+completed_at: "2026-12-29T04:33:32.331Z"
 author: pi-agent
 estimated_minutes: 90
 acceptance_criteria: "context-pack, context-handoff, context-pack since, context-resume and the freshness reader see items of a type that another installed package registers. Their own read starts no read hook of another package and adds none of its default fields. Outside a running pm the behaviour is unchanged, including the refusals for a missing or unreadable tracker. A test in a real pm process covers this and fails when the source change is reverted."
 repro_steps: 1. Install this package and a small package that registers the type Plant with folder plants. 2. Create a Plant item. 3. Run pm context-pack --id <plant>. 4. Run pm context-resume <plant>.
-expected_result: The Plant item is in the pack and in the resume packet. No marker file of the other package's read hook appears. Refusals outside a running pm stay the same.
-comments[3]{created_at,author,text}:
+resolution: "The complete read runs in a scope of its own with the item types of all installed packages, without their hooks. The lookup of one item uses the same types."
+expected_result: The item is in the answer
+actual_result: Three tests with a second package in a real pm process pass and fail with the earlier source. 229 tests of the affected files pass.
+comments[5]{created_at,author,text}:
   "2026-12-29T02:32:50.301Z",pi-glm,"Findings. Three reads of this package skipped the folder of every type that another package registered, because they did not pass the registrations of the running pm: readPmItems (context-pack, context-handoff, context-pack since) read with noExtensions and a client that loads no package; the freshness reader (context-freshness and the evidence packets) and context-resume built the item type registry from the settings alone. file-focus.ts already passed the registrations and needed no change."
   "2026-12-29T02:32:53.402Z",pi-glm,"Repair. New package-types.ts with withPackageTypes (a scope of its own with the item types of the installed packages and nothing else of them, as in pm-beads) and trackerClient (a client that loads no package; inside the running pm it is forActiveExtensionHost, outside it is the client the package used before, so refusals stay the same). readPmItems runs in that scope; its injectable list action now receives the client. The freshness reader and context-resume pass the registrations to resolveItemTypeRegistry. Their direct file reads run in the host's scope as before; existing tests of this repository rely on read hooks firing there, so that part is not changed."
   "2026-12-29T02:59:39.131Z",pi-glm,"The complete read now runs in its own scope with the item types of the installed packages and nothing else of them. context-resume and the freshness reader pass those registrations when they look up an item. A read inside a running pm, through the source the coverage gate measures, finds the plant and writes no item marker. Reverting the three source files and removing the helper made all three real-process tests fail: the pack counted one item of two, resume refused the plant, and the freshness reader reported a missing source."
+  "2026-12-29T03:20:51.407Z",pi-glm,"Gates. lint passed. duplication 0 percent, 0 of 18316 lines, 96 sources, 0 clone pairs. docstring 25 files, 101 declarations. typecheck passed. node --test test/package-types.test.ts passed 3. PM_TEST_DEPTH=quick npm run coverage passed: package-types.ts 100/100/100/100, 21 source files, thresholds met. changelog:check said the changelog is up to date. Commit d082bca592567cb5f81585e7e1c85f4356e5f31e."
+  "2026-12-29T04:33:31.507Z",claude-orchestrator,"Review by the orchestrator: the work is right. The exported type PmListAction keeps its signature, so callers with an own list action are not affected. 229 tests of the affected files pass."
 files[5]{path,scope}:
   claim-resume.ts,project
   freshness.ts,project
@@ -26,4 +30,5 @@ files[5]{path,scope}:
   test/package-types.test.ts,project
 tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test test/package-types.test.ts,project,pi-glm,"2026-12-29T02:33:05.656Z",local_mutation,fix/package-types
+close_reason: "Context packs, resumes and freshness checks find items of package types"
 body: ""

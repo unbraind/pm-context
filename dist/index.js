@@ -939,8 +939,8 @@ export function assertListResultComplete(result) {
  * packages and without extension side effects, preserving SDK refusals.
  * Outside a running pm there are no installed packages and the read is unchanged.
  */
-export async function readPmItems(pmRoot, list = (client) => client.listAllComplete({ includeBody: true })) {
-    const result = await withPackageTypes(pmRoot, () => list(trackerClient(pmRoot)));
+export async function readPmItems(pmRoot, list = (options) => trackerClient(pmRoot).listAllComplete(options)) {
+    const result = await withPackageTypes(pmRoot, () => list({ includeBody: true }, { pmRoot, noExtensions: true }));
     assertListResultComplete(result);
     return result.items;
 }

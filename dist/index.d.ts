@@ -27,8 +27,9 @@ export type { ClaimCitation, ContextClaim, ContextWitness, WitnessPacket, Witnes
 export { createFreshnessReader, encodeFreshness, FRESHNESS_LIMITS, FreshnessError, parseFreshnessPacket, readFreshnessFile, readFreshnessJson, recordFreshness, resumeFreshness } from "./freshness.ts";
 export type { FreshnessManifest, FreshnessPacket, FreshnessReader, FreshnessResult, FreshnessSection, FreshnessSource } from "./freshness.ts";
 import type { FileFocus } from "./file-focus.ts";
-import type { ExtensionApi, RuntimeStatusRegistry, RelationshipKindRegistry, PmClient, PmCompleteListResult } from "@unbrained/pm-cli/sdk";
+import type { ExtensionApi, RuntimeStatusRegistry, RelationshipKindRegistry, PmCompleteListResult } from "@unbrained/pm-cli/sdk";
 import type { ContextRelevanceReport } from "@unbrained/pm-cli/sdk/query";
+import type { listAllComplete } from "@unbrained/pm-cli/sdk/core";
 /** Stable failure categories reported by context command handlers. */
 export declare const EXIT_CODE: {
     readonly GENERIC_FAILURE: 1;
@@ -393,8 +394,8 @@ export declare function renderAgentHandoff(pack: ContextPack, options?: {
  * missing or inconsistent producer certificate before constructing a pack.
  */
 export declare function assertListResultComplete(result: unknown): asserts result is PmCompleteListResult;
-/** Injectable complete-read boundary; it receives the client that {@link readPmItems} makes. */
-export type PmListAction = (client: PmClient) => Promise<unknown>;
+/** Injectable complete-read boundary; receipt tests derive inputs from real trackers. */
+export type PmListAction = typeof listAllComplete;
 /**
  * Read all types and lifecycle states, with the item types of the installed
  * packages and without extension side effects, preserving SDK refusals.

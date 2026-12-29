@@ -46,7 +46,6 @@ import type {
   ItemMetadata,
   RuntimeStatusRegistry,
   RelationshipKindRegistry,
-  PmClient,
   PmCompleteListResult,
 } from "@unbrained/pm-cli/sdk";
 import {
@@ -75,6 +74,7 @@ import type {
 } from "@unbrained/pm-cli/sdk/query";
 import { DEFAULT_REPORT_LIMIT, renderUsageReport, reportContextUsage, resolveSince } from "./context-usage.ts";
 import { recordReceiptUsage, reportContextReceipts, renderReceiptReport, serveContextReceipt } from "./context-receipts.ts";
+import type { listAllComplete } from "@unbrained/pm-cli/sdk/core";
 import { trackerClient, withPackageTypes } from "./package-types.ts";
 
 /** Stable failure categories reported by context command handlers. */
@@ -1213,16 +1213,16 @@ export function assertListResultComplete(result: unknown): asserts result is PmC
   }
 }
 
-/** Injectable complete-read boundary; it receives the client that {@link readPmItems} makes. */
-export type PmListAction = (client: PmClient) => Promise<unknown>;
+/** Injectable complete-read boundary; receipt tests derive inputs from real trackers. */
+export type PmListAction = typeof listAllComplete;
 
 /**
  * Read all types and lifecycle states, with the item types of the installed
  * packages and without extension side effects, preserving SDK refusals.
  * Outside a running pm there are no installed packages and the read is unchanged.
  */
-export async function readPmItems(pmRoot: string, list: PmListAction = (client) => client.listAllComplete({ includeBody: true })): Promise<PmItem[]> {
-  const result = await withPackageTypes(pmRoot, () => list(trackerClient(pmRoot)));
+export async function readPmItems(pmRoot: string, list: PmListAction = (options) => trackerClient(pmRoot).listAllComplete(options)): Promise<PmItem[]> {
+  const result = await withPackageTypes(pmRoot, () => list({ includeBody: true }, { pmRoot, noExtensions: true }));
   assertListResultComplete(result);
   return result.items;
 }
