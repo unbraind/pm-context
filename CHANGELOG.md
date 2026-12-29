@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Context packs leave out items whose type another pm package registered ([pm-context-package-types](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-package-types.toon))
 - A comment with many empty lines holds up the delta ([pm-context-linear-handoff](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-linear-handoff.toon))
 
 ### Other
