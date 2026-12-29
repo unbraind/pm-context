@@ -147,6 +147,8 @@ export interface ContextPackOptions {
     maxItems?: number;
     /** Kind semantics for ordering summaries; pure callers default to built-in kinds. */
     relationshipRegistry?: RelationshipKindRegistry;
+    /** Status roles of the workspace, which say what is finished; the names that old trackers used without it. */
+    statusRegistry?: RuntimeStatusRegistry;
     /**
      * Override the focus-item ranking. Defaults to {@link sortContextItems} (the
      * deterministic priority-then-recency order used by the pure assembly path).
@@ -210,10 +212,12 @@ export interface ContextPack {
         kind: "doc" | "file";
         value: string;
     }>;
+    /** `settled` marks a relation whose first item is finished, so that it holds nothing up. That item can be missing from the pack. */
     relationships: Array<{
         from: string;
         to: string;
         kind: string;
+        settled?: true;
     }>;
     unlinked_changed_files?: string[];
     /** Literal argv template for attaching a file link. */

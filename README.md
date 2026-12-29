@@ -167,7 +167,7 @@ Options:
 - `--recent <n>` recent activity lines for agent/compact output (default `5`)
 - `--output <file>` write the pack to a file
 - `--include-body` include descriptions and bodies (also available on `context-handoff`)
-- `--include-closed` include closed/canceled items in filtered packs
+- `--include-closed` include closed/canceled items in filtered packs (finished statuses of your own, too)
 - `--without-neighborhood` omit dependency/dependent neighbors
 - `--neighborhood-depth <n>` include transitive neighbors up to `n` hops (default `1`).
   A breadth-first walk over the dependency relationship graph in both directions

@@ -1,0 +1,26 @@
+id: pm-context-own-finished-status
+title: Finished work in a status of the project's own appears in packs
+description: "context-pack and context-handoff leave out finished items and never name them as a next action. They compare the names closed, done, canceled and cancelled, so an item in a finished status of the project's own (pm schema add-status delivered --role terminal) is packed as open work and offered as a next action."
+type: Issue
+status: closed
+priority: 1
+tags: []
+created_at: "2026-12-29T13:20:22.188Z"
+updated_at: "2026-12-29T13:20:29.683Z"
+closed_at: "2026-12-29T13:20:28.633Z"
+completed_at: "2026-12-29T13:20:28.633Z"
+author: claude-orchestrator
+estimated_minutes: 40
+acceptance_criteria: Every status with a terminal role counts as finished; --include-closed adds these items
+repro_steps: pm schema add-status delivered --role terminal; pm update <id> --status delivered; pm context-pack --type <type>
+resolution: One function decides with the status registry of the project; callers without a project keep the old names.
+expected_result: The delivered item is not in the pack
+actual_result: "A test covers the filter, --include-closed, the next actions and the recent changes. It fails without the repair."
+files[3]{path,scope}:
+  index.ts,project
+  README.md,project
+  test/handoff-reasons.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  npm run build && node --test test/handoff-reasons.test.ts,project,claude-orchestrator,"2026-12-29T13:20:27.390Z",local_mutation,fix/own-finished-status
+close_reason: "Finished work in a status of the project's own appears in packs: repaired"
+body: ""

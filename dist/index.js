@@ -22,7 +22,7 @@ import { buildSincePack, encodeSincePack } from "./since.js";
 import { writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { resolveFileFocus, matchFileFocus, rankFileFocus, renderFileFocus, fileLinkCommand, readFileFocusItems } from "./file-focus.js";
-import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, SETTINGS_DEFAULTS, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
+import { estimatePmOutputTokens, readAuthorEnvironment, createRelationshipKindRegistry, readSettings, SETTINGS_DEFAULTS, normalizeStatusInput, resolveRuntimeStatusRegistry, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
 import { buildItemContextRelevanceCandidates, certifyCompleteListResult, PmCompleteListValidationError, defaultScoreContextCandidates, packContextCandidates, recordContextUsageServing, readContextUsageAffinity, } from "@unbrained/pm-cli/sdk/query";
 import { DEFAULT_REPORT_LIMIT, renderUsageReport, reportContextUsage, resolveSince } from "./context-usage.js";
 import { recordReceiptUsage, reportContextReceipts, renderReceiptReport, serveContextReceipt } from "./context-receipts.js";
@@ -247,9 +247,17 @@ function itemStatus(item) {
 function itemType(item) {
     return normalizeText(item.type) || "Item";
 }
-function isClosedStatus(status) {
-    const normalized = status.toLowerCase();
-    return normalized === "closed" || normalized === "done" || normalized === "canceled" || normalized === "cancelled";
+/** Tell whether a status ends the work, as the workspace defines it. Without a workspace, the names that old trackers used count. */
+function isFinished(status, registry) {
+    if (registry)
+        return registry.terminal_statuses.has(normalizeStatusInput(status, registry) ?? "");
+    return ["closed", "done", "canceled", "cancelled"].includes(status.toLowerCase());
+}
+/** Tell whether the item that comes first in a relation is finished, whether or not a pack shows that item. */
+function isSettled(rel, byId, options) {
+    const definition = (options.relationshipRegistry ?? createRelationshipKindRegistry()).resolve(rel.kind);
+    const first = definition?.ordering ? byId.get(definition.precedence === "target_before_source" ? rel.to : rel.from) : undefined;
+    return first !== undefined && isFinished(itemStatus(first), options.statusRegistry);
 }
 /** Status roles for callers that have no workspace. */
 const DEFAULT_STATUSES = resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema);
@@ -363,7 +371,7 @@ function buildLinks(items) {
 }
 /** Check an item against the status, type and tag of the call. Closed items pass only with the option for them. */
 function matchesFilters(item, options) {
-    if (!options.includeClosed && isClosedStatus(itemStatus(item)))
+    if (!options.includeClosed && isFinished(itemStatus(item), options.statusRegistry))
         return false;
     if (options.status && itemStatus(item).toLowerCase() !== options.status.toLowerCase())
         return false;
@@ -515,7 +523,8 @@ export function buildContextPack(allItems, options = {}) {
         items: packItems,
         neighbors: packNeighbors,
         links: buildLinks(selectedAndNeighbors),
-        relationships: allRelationships.filter((rel) => focusIdsFinal.has(rel.from) || focusIdsFinal.has(rel.to)),
+        relationships: allRelationships.filter((rel) => focusIdsFinal.has(rel.from) || focusIdsFinal.has(rel.to))
+            .map((rel) => isSettled(rel, byId, options) ? { ...rel, settled: true } : rel),
         deps,
     };
 }
@@ -685,7 +694,7 @@ function contextRanking(items, rankOptions, maxItems) {
     }
     // One registry per command, so pack dependencies and rendered blockers share kind semantics.
     const relationshipRegistry = resolveWorkspaceRelationshipKindRegistry();
-    return { ranker, packer, relationshipRegistry };
+    return { ranker, packer, relationshipRegistry, statusRegistry: rankOptions.statusRegistry };
 }
 /** Keep the host flag shape common while describing each saved artifact accurately. */
 function checkPacketFlag(description) {
@@ -743,9 +752,8 @@ export function buildAgentHandoff(pack, options = {}) {
         const blockedBy = targetFirst ? rel.to : rel.from;
         if (!focusIds.has(itemId))
             return [];
-        // What is finished blocks nothing any more. Without a workspace, the names that old trackers used count too.
-        const status = (statusFor(allVisible, blockedBy) ?? "").toLowerCase();
-        if (options.statusRegistry ? options.statusRegistry.terminal_statuses.has(status) : isClosedStatus(status))
+        // What is finished blocks nothing any more.
+        if (rel.settled || isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry))
             return [];
         return [{
                 itemId,
@@ -762,7 +770,7 @@ export function buildAgentHandoff(pack, options = {}) {
     });
     const waitingReasons = new Map(waiting.map((entry) => [entry.itemId, waitingText(entry.reason)]));
     const nextActions = pack.items
-        .filter((item) => !isClosedStatus(itemStatus(item)))
+        .filter((item) => !isFinished(itemStatus(item), options.statusRegistry))
         .slice(0, 8)
         .map((item) => ({
         id: item.id,
@@ -783,7 +791,7 @@ export function buildAgentHandoff(pack, options = {}) {
         : ["pm", "context-pack", "--status", "in_progress", "--format", "agent"]));
     const recentLimit = options.recentLimit ?? 5;
     const recent = [...allVisible]
-        .filter((item) => !isClosedStatus(itemStatus(item)))
+        .filter((item) => !isFinished(itemStatus(item), options.statusRegistry))
         .sort((a, b) => updatedTimestamp(b) - updatedTimestamp(a) || a.id.localeCompare(b.id))
         .slice(0, recentLimit)
         .map((item) => ({

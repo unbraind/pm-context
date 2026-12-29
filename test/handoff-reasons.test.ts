@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { PmClient } from "@unbrained/pm-cli/sdk";
+import { PmClient, resolveRuntimeStatusRegistry, SETTINGS_DEFAULTS } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import extension, { buildAgentHandoff, buildContextPack, renderAgentHandoff, type AgentHandoff } from "../index.ts";
 
@@ -87,5 +87,35 @@ test("a predecessor that is closed does not hide why the item waits", () => {
     const pack = buildContextPack([{ id: "a", title: "A", status: "blocked", blocked_reason: "Needs access", dependencies: [{ id: "b", kind: "blocked_by" }] }, { id: "b", title: "B", status }], { ids: ["a"], includeClosed: true });
     const handoff = buildAgentHandoff(pack);
     assert.deepEqual([handoff.nextActions, handoff.blockers], [[{ id: "a", title: "A", reason: "waits: Needs access" }], []], status);
+  }
+});
+
+test("a finished status of the workspace is left out and is no next action", async (t) => {
+  await client.schemaAddStatus("delivered", { role: ["terminal"] });
+  await client.create({ id: "bake", type: "Chore", title: "Bake a cake" });
+  await client.update("garden-bake", { status: "delivered", closeReason: "Eaten" });
+  t.after(() => client.delete("garden-bake"));
+  /** The ids that a command shows for the chores. */
+  const pack = async (options: Record<string, unknown>) => JSON.parse(await output("context-pack", { type: "Chore", format: "json", ...options })) as { items: Array<{ id: string }> };
+  assert.deepEqual((await pack({})).items, []);
+  assert.deepEqual((await pack({ "include-closed": true })).items.map(({ id }) => id), ["garden-bake"]);
+  const { nextActions, recent } = JSON.parse(await output("context-handoff", { ids: "garden-bake,garden-ice", format: "json" })) as AgentHandoff;
+  assert.deepEqual([nextActions, recent].map((list) => list.map(({ id }) => id)), [["garden-ice"], ["garden-ice"]]);
+  await client.create({ id: "wash", type: "Meeting", title: "Wash up", blockedBy: "garden-bake" });
+  t.after(() => client.delete("garden-wash"));
+  // What is finished holds nothing up, also when the pack does not show it.
+  for (const options of [{}, { "without-neighborhood": true }]) {
+    const { blockers } = JSON.parse(await output("context-handoff", { type: "Meeting", format: "json", ...options })) as AgentHandoff;
+    assert.deepEqual(blockers, []);
+  }
+  await client.update("garden-bake", { status: "open" });
+  const { blockers } = JSON.parse(await output("context-handoff", { type: "Meeting", format: "json", "without-neighborhood": true })) as AgentHandoff;
+  assert.deepEqual(blockers.map(({ itemId, blockedBy }) => [itemId, blockedBy]), [["garden-wash", "garden-bake"]]);
+});
+
+test("other spellings of a finished status count, with and without the registry of a workspace", () => {
+  const items = ["cancelled", "Closed", "open"].map((status) => ({ id: status, title: status, status }));
+  for (const statusRegistry of [undefined, resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema)]) {
+    assert.deepEqual(buildContextPack(items, { statusRegistry }).items.map(({ id }) => id), ["open"]);
   }
 });
