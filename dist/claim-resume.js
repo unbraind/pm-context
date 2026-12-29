@@ -1,6 +1,6 @@
 /** Verified, budgeted net changes for one item since a recorded claim. */
 import { isDeepStrictEqual } from "node:util";
-import { createOutputOmissionReceipt, encodeToon, estimatePmOutputTokens, fitOutputEnvelope, getHistoryPath, locateItem, PmCliError, readHistoryEntries, readLocatedItem, readSettingsWithMetadata, replayHistoryToTarget, resolveContextIntentContract, resolveItemTypeRegistry, verifyHistoryEntries, } from "@unbrained/pm-cli/sdk";
+import { createOutputOmissionReceipt, encodeToon, estimatePmOutputTokens, fitOutputEnvelope, getActiveExtensionRegistrations, getHistoryPath, locateItem, PmCliError, readHistoryEntries, readLocatedItem, readSettingsWithMetadata, replayHistoryToTarget, resolveContextIntentContract, resolveItemTypeRegistry, verifyHistoryEntries, } from "@unbrained/pm-cli/sdk";
 import { listGetProjectionFields, listListProjectionFields } from "@unbrained/pm-cli/sdk/query";
 import { buildSuggestedCommand } from "./suggested-command.js";
 /** Package intent for resuming an item with a previous claim in its retained history. */
@@ -28,7 +28,7 @@ function refusal(code, message, remedy) {
 async function readClaimSource(pmRoot, id) {
     try {
         const { settings, warnings } = await readSettingsWithMetadata(pmRoot);
-        const located = await locateItem(pmRoot, id, settings.id_prefix, settings.item_format, resolveItemTypeRegistry(settings).type_to_folder);
+        const located = await locateItem(pmRoot, id, settings.id_prefix, settings.item_format, resolveItemTypeRegistry(settings, getActiveExtensionRegistrations()).type_to_folder);
         if (!located || warnings.length)
             throw new Error("Item source unavailable");
         const itemWarnings = [];
