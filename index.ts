@@ -204,6 +204,8 @@ export interface ContextPackOptions {
   maxItems?: number;
   /** Kind semantics for ordering summaries; pure callers default to built-in kinds. */
   relationshipRegistry?: RelationshipKindRegistry;
+  /** Status roles of the workspace, which say what is finished; the names that old trackers used without it. */
+  statusRegistry?: RuntimeStatusRegistry;
   /**
    * Override the focus-item ranking. Defaults to {@link sortContextItems} (the
    * deterministic priority-then-recency order used by the pure assembly path).
@@ -516,9 +518,10 @@ function itemType(item: PmItem): string {
   return normalizeText(item.type) || "Item";
 }
 
-function isClosedStatus(status: string): boolean {
+/** Tell whether a status ends the work, as the workspace defines it. Without a workspace, the names that old trackers used count. */
+function isFinished(status: string, registry?: RuntimeStatusRegistry): boolean {
   const normalized = status.toLowerCase();
-  return normalized === "closed" || normalized === "done" || normalized === "canceled" || normalized === "cancelled";
+  return registry ? registry.terminal_statuses.has(normalized) : ["closed", "done", "canceled", "cancelled"].includes(normalized);
 }
 
 /** Status roles for callers that have no workspace. */
@@ -634,7 +637,7 @@ function buildLinks(items: PmItem[]): Array<{ itemId: string; kind: "doc" | "fil
 
 /** Check an item against the status, type and tag of the call. Closed items pass only with the option for them. */
 function matchesFilters(item: PmItem, options: ContextPackOptions): boolean {
-  if (!options.includeClosed && isClosedStatus(itemStatus(item))) return false;
+  if (!options.includeClosed && isFinished(itemStatus(item), options.statusRegistry)) return false;
   if (options.status && itemStatus(item).toLowerCase() !== options.status.toLowerCase()) return false;
   if (options.type && itemType(item).toLowerCase() !== options.type.toLowerCase()) return false;
   if (options.tag && !normalizeTags(item.tags).includes(options.tag.toLowerCase())) return false;
@@ -950,7 +953,7 @@ function contextRanking(items: PmItem[], rankOptions: SdkRankOptions, maxItems: 
   }
   // One registry per command, so pack dependencies and rendered blockers share kind semantics.
   const relationshipRegistry = resolveWorkspaceRelationshipKindRegistry();
-  return { ranker, packer, relationshipRegistry };
+  return { ranker, packer, relationshipRegistry, statusRegistry: rankOptions.statusRegistry };
 }
 
 /** Keep the host flag shape common while describing each saved artifact accurately. */
@@ -1018,9 +1021,8 @@ export function buildAgentHandoff(
     const itemId = targetFirst ? rel.from : rel.to;
     const blockedBy = targetFirst ? rel.to : rel.from;
     if (!focusIds.has(itemId)) return [];
-    // What is finished blocks nothing any more. Without a workspace, the names that old trackers used count too.
-    const status = (statusFor(allVisible, blockedBy) ?? "").toLowerCase();
-    if (options.statusRegistry ? options.statusRegistry.terminal_statuses.has(status) : isClosedStatus(status)) return [];
+    // What is finished blocks nothing any more.
+    if (isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry)) return [];
     return [{
       itemId,
       blockedBy,
@@ -1036,7 +1038,7 @@ export function buildAgentHandoff(
   });
   const waitingReasons = new Map(waiting.map((entry) => [entry.itemId, waitingText(entry.reason)]));
   const nextActions = pack.items
-    .filter((item) => !isClosedStatus(itemStatus(item)))
+    .filter((item) => !isFinished(itemStatus(item), options.statusRegistry))
     .slice(0, 8)
     .map((item) => ({
       id: item.id,
@@ -1056,7 +1058,7 @@ export function buildAgentHandoff(
     : ["pm", "context-pack", "--status", "in_progress", "--format", "agent"]));
   const recentLimit = options.recentLimit ?? 5;
   const recent = [...allVisible]
-    .filter((item) => !isClosedStatus(itemStatus(item)))
+    .filter((item) => !isFinished(itemStatus(item), options.statusRegistry))
     .sort((a, b) => updatedTimestamp(b) - updatedTimestamp(a) || a.id.localeCompare(b.id))
     .slice(0, recentLimit)
     .map((item) => ({

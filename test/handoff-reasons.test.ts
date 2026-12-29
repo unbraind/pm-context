@@ -89,3 +89,16 @@ test("a predecessor that is closed does not hide why the item waits", () => {
     assert.deepEqual([handoff.nextActions, handoff.blockers], [[{ id: "a", title: "A", reason: "waits: Needs access" }], []], status);
   }
 });
+
+test("a finished status of the workspace is left out and is no next action", async (t) => {
+  await client.schemaAddStatus("delivered", { role: ["terminal"] });
+  await client.create({ id: "bake", type: "Chore", title: "Bake a cake" });
+  await client.update("garden-bake", { status: "delivered", closeReason: "Eaten" });
+  t.after(() => client.delete("garden-bake"));
+  /** The ids that a command shows for the chores. */
+  const pack = async (options: Record<string, unknown>) => JSON.parse(await output("context-pack", { type: "Chore", format: "json", ...options })) as { items: Array<{ id: string }> };
+  assert.deepEqual((await pack({})).items, []);
+  assert.deepEqual((await pack({ "include-closed": true })).items.map(({ id }) => id), ["garden-bake"]);
+  const { nextActions, recent } = JSON.parse(await output("context-handoff", { ids: "garden-bake,garden-ice", format: "json" })) as AgentHandoff;
+  assert.deepEqual([nextActions, recent].map((list) => list.map(({ id }) => id)), [["garden-ice"], ["garden-ice"]]);
+});

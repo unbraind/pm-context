@@ -247,9 +247,10 @@ function itemStatus(item) {
 function itemType(item) {
     return normalizeText(item.type) || "Item";
 }
-function isClosedStatus(status) {
+/** Tell whether a status ends the work, as the workspace defines it. Without a workspace, the names that old trackers used count. */
+function isFinished(status, registry) {
     const normalized = status.toLowerCase();
-    return normalized === "closed" || normalized === "done" || normalized === "canceled" || normalized === "cancelled";
+    return registry ? registry.terminal_statuses.has(normalized) : ["closed", "done", "canceled", "cancelled"].includes(normalized);
 }
 /** Status roles for callers that have no workspace. */
 const DEFAULT_STATUSES = resolveRuntimeStatusRegistry(SETTINGS_DEFAULTS.schema);
@@ -363,7 +364,7 @@ function buildLinks(items) {
 }
 /** Check an item against the status, type and tag of the call. Closed items pass only with the option for them. */
 function matchesFilters(item, options) {
-    if (!options.includeClosed && isClosedStatus(itemStatus(item)))
+    if (!options.includeClosed && isFinished(itemStatus(item), options.statusRegistry))
         return false;
     if (options.status && itemStatus(item).toLowerCase() !== options.status.toLowerCase())
         return false;
@@ -685,7 +686,7 @@ function contextRanking(items, rankOptions, maxItems) {
     }
     // One registry per command, so pack dependencies and rendered blockers share kind semantics.
     const relationshipRegistry = resolveWorkspaceRelationshipKindRegistry();
-    return { ranker, packer, relationshipRegistry };
+    return { ranker, packer, relationshipRegistry, statusRegistry: rankOptions.statusRegistry };
 }
 /** Keep the host flag shape common while describing each saved artifact accurately. */
 function checkPacketFlag(description) {
@@ -743,9 +744,8 @@ export function buildAgentHandoff(pack, options = {}) {
         const blockedBy = targetFirst ? rel.to : rel.from;
         if (!focusIds.has(itemId))
             return [];
-        // What is finished blocks nothing any more. Without a workspace, the names that old trackers used count too.
-        const status = (statusFor(allVisible, blockedBy) ?? "").toLowerCase();
-        if (options.statusRegistry ? options.statusRegistry.terminal_statuses.has(status) : isClosedStatus(status))
+        // What is finished blocks nothing any more.
+        if (isFinished(statusFor(allVisible, blockedBy) ?? "", options.statusRegistry))
             return [];
         return [{
                 itemId,
@@ -762,7 +762,7 @@ export function buildAgentHandoff(pack, options = {}) {
     });
     const waitingReasons = new Map(waiting.map((entry) => [entry.itemId, waitingText(entry.reason)]));
     const nextActions = pack.items
-        .filter((item) => !isClosedStatus(itemStatus(item)))
+        .filter((item) => !isFinished(itemStatus(item), options.statusRegistry))
         .slice(0, 8)
         .map((item) => ({
         id: item.id,
@@ -783,7 +783,7 @@ export function buildAgentHandoff(pack, options = {}) {
         : ["pm", "context-pack", "--status", "in_progress", "--format", "agent"]));
     const recentLimit = options.recentLimit ?? 5;
     const recent = [...allVisible]
-        .filter((item) => !isClosedStatus(itemStatus(item)))
+        .filter((item) => !isFinished(itemStatus(item), options.statusRegistry))
         .sort((a, b) => updatedTimestamp(b) - updatedTimestamp(a) || a.id.localeCompare(b.id))
         .slice(0, recentLimit)
         .map((item) => ({
