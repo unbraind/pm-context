@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026.12.30 - 2026-12-30
 
 ### Fixed
 
 - Finished work in a status of the project's own appears in packs ([pm-context-own-finished-status](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-own-finished-status.toon))
 - The daily issue sync fails as soon as an issue changed ([pm-context-sync-journal-format](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-sync-journal-format.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates ([#355](https://github.com/unbraind/pm-context/pull/355))
 
 ## 2026.12.29 - 2026-12-29
 
