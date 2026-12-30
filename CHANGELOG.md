@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Closed
+
+- Closed: Daily gated issue sync is failing ([pm-context-github-356cb2a080ed-276](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-github-356cb2a080ed-276.toon)) (recorded late, declared release v2026.12.11)
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates
+
 ## 2026.12.30 - 2026-12-30
 
 ### Fixed
