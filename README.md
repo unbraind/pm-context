@@ -17,8 +17,8 @@ pm package install npm:pm-context --project
 
 ## Usage
 
-Save the ID from `pm create` and use the same shell for every block. The demo works as `agent-a`; run
-`unset PM_AUTHOR` first if your shell sets an author of its own.
+Open a new terminal for the demo and use it for every block, because later blocks need the ID from `pm create`.
+The demo works as `agent-a`. If your profile sets `PM_AUTHOR`, run `unset PM_AUTHOR` in that terminal only.
 
 ```bash
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)

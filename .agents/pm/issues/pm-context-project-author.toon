@@ -6,7 +6,7 @@ status: closed
 priority: 1
 tags[2]: author,first-use
 created_at: "2026-12-31T12:09:37.524Z"
-updated_at: "2026-12-31T12:09:46.941Z"
+updated_at: "2026-12-31T12:39:54.452Z"
 closed_at: "2026-12-31T12:09:46.819Z"
 completed_at: "2026-12-31T12:09:46.819Z"
 author: claude-orchestrator
@@ -14,8 +14,9 @@ acceptance_criteria: Every command of pm-context resolves the author as pm does;
 resolution: New invocationAuthor in index.ts; the test of context-resume covers the default of the project.
 expected_result: context-resume works after pm claim without setting PM_AUTHOR.
 actual_result: "The test passes, and the README runs through with the packed package and without an author in the shell."
-files[2]{path,scope}:
+files[3]{path,scope}:
   index.ts,project
   test/claim-resume.test.ts,project
+  test/context-receipts.test.ts,project
 close_reason: "One function resolves the author in all five places: option, environment, default of the project."
 body: ""
