@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Make the npm README runnable from an empty project ([pm-context-zk1k](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-zk1k.toon))
 - The cleanup of a test stops a release when a process still writes ([pm-context-test-cleanup](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-test-cleanup.toon))
 
 ### Dependencies

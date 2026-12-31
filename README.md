@@ -1,14 +1,5 @@
 # pm-context
 
-By default, `pm context-evidence-shared --packet criteria.json` stores repeated
-evidence once inside a packet while retaining every criterion/item/field citation. Fragments
-bind exact values and authoritative revisions; restored text at a later revision
-remains distinct. JSON and TOON include complete coverage and byte receipts.
-Both representations retain the packet-local registry, so expanded rows also
-have resolvable references while keeping their independent inline values.
-The typed SDK exposes `packSharedEvidence`, `createSharedEvidenceReader` and
-`encodeSharedEvidence`. See the [request example and SDK usage](https://github.com/unbraind/pm-context/blob/main/docs/shared-evidence.md).
-
 `pm-context` generates deterministic context packs from a pm workspace so
 handoffs, reviews, and agent sessions start from the same project state.
 
@@ -20,25 +11,26 @@ packs for selected items and their dependency neighborhood.
 Start in an empty folder with Node.js 22.18+, Git 2.28+ and [pm](https://github.com/unbraind/pm-cli#install).
 
 ```bash
-PM_AUTHOR=agent-a pm init demo --defaults --agent-guidance skip
-PM_AUTHOR=agent-a pm package install npm:pm-context --project
+pm init demo --author agent-a --defaults --agent-guidance skip
+pm package install npm:pm-context --project
 ```
 
 ## Usage
 
-Save the ID from `pm create` and use the same shell for every block.
+Save the ID from `pm create` and use the same shell for every block. The demo works as `agent-a`; run
+`unset PM_AUTHOR` first if your shell sets an author of its own.
 
 ```bash
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-PM_AUTHOR=agent-a pm create --title "Parse input" --type Feature --tag release --description "Accept plain text" --json > item.json
+pm create --title "Parse input" --type Feature --tag release --description "Accept plain text" --json > item.json
 id=$(node -p 'require("./item.json").id')
-PM_AUTHOR=agent-a pm context-pack --id "$id" --include-body --output context.md
-PM_AUTHOR=agent-a pm context-pack --id "$id" --format compact --recent 8
-PM_AUTHOR=agent-a pm context-pack --status open --tag release --format json
-PM_AUTHOR=agent-a pm context-pack --type Feature --include-closed --limit 20
-PM_AUTHOR=agent-a pm context-pack --id "$id" --neighborhood-depth 2 --max-items 10
-PM_AUTHOR=agent-a pm context-pack --id "$id" --compress --format json
-PM_AUTHOR=agent-a pm context-pack --id "$id" --include-deps --format agent --section focus --section blockers
+pm context-pack --id "$id" --include-body --output context.md
+pm context-pack --id "$id" --format compact --recent 8
+pm context-pack --status open --tag release --format json
+pm context-pack --type Feature --include-closed --limit 20
+pm context-pack --id "$id" --neighborhood-depth 2 --max-items 10
+pm context-pack --id "$id" --compress --format json
+pm context-pack --id "$id" --include-deps --format agent --section focus --section blockers
 ```
 
 The command reads workspace data in-process through the typed pm SDK, so packs
@@ -75,7 +67,7 @@ mkdir -p src
 printf 'export const parse = (input) => input;\n' > src/parser.js
 git add src/parser.js
 git -c user.name=Demo -c user.email=demo@example.com commit --no-gpg-sign -m "Add parser"
-PM_AUTHOR=agent-a pm files "$id" --add path=src/parser.js
+pm files "$id" --add path=src/parser.js
 printf '// Trim input before parsing.\n' >> src/parser.js
 pm context-pack --changed --format agent
 pm context-pack --changed main --format json
@@ -206,14 +198,14 @@ agents can reduce unused context in their next request.
 4. Read the report and narrow future requests if the same context goes unused.
 
 ```bash
-PM_AUTHOR=agent-a pm context-pack --id "$id" --session review-42 --format json --output receipt-pack.json
+pm context-pack --id "$id" --session review-42 --format json --output receipt-pack.json
 cat receipt-pack.json
 receipt=$(node -p 'require("./receipt-pack.json").context_receipt.receipt_id')
 fact=$(node -p 'require("./receipt-pack.json").context_receipt.facts[0].id')
-PM_AUTHOR=agent-a pm context-usage --receipt "$receipt" --session review-42 --cite "$fact" --json
-PM_AUTHOR=agent-a pm update "$id" --status in_progress
+pm context-usage --receipt "$receipt" --session review-42 --cite "$fact" --json
+pm update "$id" --status in_progress
 printf '// Report invalid input.\n' >> src/parser.js
-PM_AUTHOR=agent-a pm context-usage --receipt "$receipt" --session review-42 --touch "$id" --edited-file src/parser.js
+pm context-usage --receipt "$receipt" --session review-42 --touch "$id" --edited-file src/parser.js
 pm context-usage --session review-42 --json
 ```
 
@@ -391,15 +383,15 @@ has been marked removed while that dependency remains unresolved.
 For the demo, create a claim and make an edit before releasing it.
 
 ```sh
-PM_AUTHOR=agent-a pm claim "$id"
-PM_AUTHOR=agent-a pm update "$id" --description "Trim input before parsing"
-PM_AUTHOR=agent-a pm release "$id"
+pm claim "$id"
+pm update "$id" --description "Trim input before parsing"
+pm release "$id"
 ```
 
 Resume the demo item's retained claim with either command.
 
 ```sh
-PM_AUTHOR=agent-a pm context-resume "$id"
+pm context-resume "$id"
 PM_AUTHOR=agent-b pm context-resume "$id" --claim-author agent-a --for resume --token-budget 1200 --json
 ```
 
@@ -452,9 +444,9 @@ of each response's UTF-8 byte length divided by four and rounded up.
 ## Resume since your last session
 
 ```sh
-PM_AUTHOR=agent-a pm context-pack since --from "$started" --token-budget 4000 > delta.json
+pm context-pack since --from "$started" --token-budget 4000 > delta.json
 cursor=$(node -p 'require("./delta.json").cursor')
-PM_AUTHOR=agent-a pm context-pack since --cursor "$cursor" --token-budget 4000
+pm context-pack since --cursor "$cursor" --token-budget 4000
 ```
 
 Returns ranked changes, bounded substantive comments and handoff messages, claims,
@@ -652,6 +644,17 @@ is never described as reviewed. Linked artifacts are not opened and tests are
 not run. The command and typed `packCriterionEvidence` SDK work without Git and
 leave the tracker unchanged. [Packet, CLI and SDK examples, refusal remedies,
 and limitations](https://github.com/unbraind/pm-context/blob/main/docs/criterion-evidence.md).
+
+## Shared evidence inside a packet
+
+By default, `pm context-evidence-shared --packet criteria.json` stores repeated
+evidence once inside a packet while retaining every criterion/item/field citation. Fragments
+bind exact values and authoritative revisions; restored text at a later revision
+remains distinct. JSON and TOON include complete coverage and byte receipts.
+Both representations retain the packet-local registry, so expanded rows also
+have resolvable references while keeping their independent inline values.
+The typed SDK exposes `packSharedEvidence`, `createSharedEvidenceReader` and
+`encodeSharedEvidence`. See the [request example and SDK usage](https://github.com/unbraind/pm-context/blob/main/docs/shared-evidence.md).
 
 ## Plan the next evidence reads
 

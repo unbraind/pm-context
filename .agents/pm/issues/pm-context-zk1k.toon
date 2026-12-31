@@ -2,12 +2,17 @@ id: pm-context-zk1k
 title: Make the npm README runnable from an empty project
 description: "Walk the published README, fix failures at their source, and verify the edited walkthrough and release gates."
 type: Issue
-status: open
+status: closed
 priority: 2
 tags: []
 created_at: "2026-12-31T10:22:02.665Z"
-updated_at: "2026-12-31T11:56:07.786Z"
+updated_at: "2026-12-31T12:06:31.477Z"
+closed_at: "2026-12-31T12:06:31.459Z"
+completed_at: "2026-12-31T12:06:31.459Z"
 author: codex-sol
+resolution: "One example item through the whole text, the author set once for the demo project, patterns out of the shell blocks, and the purpose of the package first."
+expected_result: A new user can copy the commands one after the other.
+actual_result: "ops/readme-walk.sh of the companion: 0 failures, last block 11."
 comments[10]{created_at,author,text}:
   "2026-12-31T10:22:26.242Z",codex-sol,"The tracker has no open item for the README walk. Reproduce the published walk, replace missing prerequisites with one example item, and inspect remaining command errors before changing package code."
   "2026-12-31T10:22:44.578Z",codex-sol,"The published walkthrough reproduced 22 failures across 10 shell blocks. Use one created item, a local Git baseline, real receipt and cursor outputs, and minimal packet files. Keep the historical benchmark as a labeled transcript."
@@ -25,4 +30,5 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=2 test/context-pack.test.ts test/context-usage.test.ts,project,codex-sol,"2026-12-31T10:24:38.787Z",local_mutation,docs/readme-walk
 docs[1]{path,scope}:
   README.md,project
+close_reason: Every shell block of the README runs in an empty project; the walk went from 22 failures to none.
 body: ""
