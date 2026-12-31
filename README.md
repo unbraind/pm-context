@@ -7,7 +7,7 @@ remains distinct. JSON and TOON include complete coverage and byte receipts.
 Both representations retain the packet-local registry, so expanded rows also
 have resolvable references while keeping their independent inline values.
 The typed SDK exposes `packSharedEvidence`, `createSharedEvidenceReader` and
-`encodeSharedEvidence`. See the [request example and SDK usage](docs/shared-evidence.md).
+`encodeSharedEvidence`. See the [request example and SDK usage](https://github.com/unbraind/pm-context/blob/main/docs/shared-evidence.md).
 
 `pm-context` generates deterministic context packs from a pm workspace so
 handoffs, reviews, and agent sessions start from the same project state.
@@ -17,26 +17,29 @@ packs for selected items and their dependency neighborhood.
 
 ## Install
 
+Start in an empty folder with [pm installed](https://github.com/unbraind/pm-cli#install).
+
 ```bash
-pm package install github.com/unbraind/pm-context --project
+export PM_AUTHOR=agent-a
+pm init demo --defaults --agent-guidance skip
+pm package install npm:pm-context --project
 ```
 
 ## Usage
 
+Save the ID from `pm create` and use the same shell for every block.
+
 ```bash
-pm context-pack --id pm-1234 --include-body --output context.md
-pm context-pack --id pm-1234 --format agent
-pm context-pack --id pm-1234 --format compact --recent 8
-pm context-pack --ids pm-1234,pm-5678 --state blocked --format compact
-pm context-pack --status in_progress --tag release --format json
+started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+pm create --title "Parse input" --type Feature --tag release --description "Accept plain text" --json > item.json
+id=$(node -p 'require("./item.json").id')
+pm context-pack --id "$id" --include-body --output context.md
+pm context-pack --id "$id" --format compact --recent 8
+pm context-pack --status open --tag release --format json
 pm context-pack --type Feature --include-closed --limit 20
-pm context-pack --id pm-1234 --neighborhood-depth 2
-pm context-pack --id pm-1234 --compress --format json
-pm context-pack --id pm-1234 --include-deps --section focus --section blockers
-pm context-pack --id pm-1234 --max-items 10
-pm context-pack --changed --format agent
-pm context-pack --changed origin/main --format json
-pm context-pack --files src/parser.ts --files test/parser.test.ts
+pm context-pack --id "$id" --neighborhood-depth 2 --max-items 10
+pm context-pack --id "$id" --compress --format json
+pm context-pack --id "$id" --include-deps --format agent --section focus --section blockers
 ```
 
 The command reads workspace data in-process through the typed pm SDK, so packs
@@ -67,43 +70,42 @@ the description and the body.
 
 ### Focus on the files being changed
 
-`pm context-pack --changed [<base>]` focuses on items linked to the branch and
-working set: the diff from `merge-base(base, HEAD)`, staged and unstaged changes,
-and untracked files that Git does not ignore. The base defaults to the local
-`origin/HEAD` symbolic ref, falling back to `main`; fetch the default branch or
-pass a known base if it cannot be resolved. Renames consider both old and new
-paths so existing links still provide context. Changes inside the resolved pm
-tracker root (including custom roots) are excluded from `--changed`.
+```bash
+git init -b main
+mkdir -p src
+printf 'export const parse = (input) => input;\n' > src/parser.js
+git add src/parser.js
+git -c user.name=Demo -c user.email=demo@example.com commit -m "Add parser"
+pm files "$id" --add path=src/parser.js
+printf '// Trim input before parsing.\n' >> src/parser.js
+pm context-pack --changed --format agent
+pm context-pack --changed main --format json
+pm context-pack --files src/parser.js
+```
 
-Use repeated `--files <path>` for an explicit working set, including paths that
-do not exist yet. Paths are relative to the repository root (native absolute
-paths inside that root are also accepted), and backslashes are normalized.
-One trailing LF or CRLF from an edited file list is removed; other whitespace is preserved.
-`--files` and `--changed` combine their unique paths. Linked directories match
-contained files with path boundaries, so `src` matches `src/parser.ts` but
-`sr` does not. File selection intersects any id/status/type/tag filters.
+`--changed [<base>]` includes changes since `merge-base(base, HEAD)`, staged and
+unstaged edits, and unignored untracked files. It checks both paths of a rename
+and skips the resolved tracker root. The default base is local `origin/HEAD` or
+`main`. If neither resolves, fetch the default branch or name a known base.
 
-Focus items rank by the number of unique matching paths, then status
-(`in_progress`, `open`, `blocked`, `closed` with `--include-closed`), then
-ascending priority and id. Existing neighborhood depth, focus limit, max-items
-and token packing apply afterward. Under `--max-items` token pressure, equal-cost
-focus candidates retain that order: greatest overlap first, then lifecycle
-status, ascending priority, and ascending id as the final deterministic tie-break.
+Repeat `--files <path>` to add paths, including ones you plan to create. Use
+repository-relative paths or absolute paths inside the repository. Backslashes
+are normalized. Only one trailing LF or CRLF is removed. A matching working
+repository restores whitespace in roots trimmed by older hosts. Directory
+links match whole components. `--files` and `--changed` pool their paths and
+intersect item filters.
+
+Focus ranks by path overlap, then `in_progress`, `open`, `blocked` and eligible
+`closed` status, then ascending priority and ID. Packing, limits and neighborhood
+depth still apply. Equal-cost focus items keep that order under `--max-items`.
 An empty working set selects no focus items.
 
-Repository roots retain meaningful trailing whitespace. With older hosts that
-trim the repository context, file focus recovers the exact root from the current
-working repository when it matches that context.
-
-Every focus item exposes `matched_files`. `unlinked_changed_files` lists working
-set paths with no linked item anywhere in the tracker, independently of filters
-and packing; link them with `pm files <id> --add path=<path>`. These diagnostics
-appear in JSON, markdown, agent/compact and `--explain`; text diagnostics follow
-the `focus` section when using `--section`. Explain ranks follow the emitted
-file-focused pack. File-focused requests are observational: they create no
-tracker receipts or serving events, including when an author is set.
-`--output` writes only the requested output file. A non-Git directory, invalid
-base or path outside the repository produces an actionable usage error.
+All formats and `--explain` show `matched_files` and paths with no link anywhere
+in the tracker (`unlinked_changed_files`). Add those links with
+`pm files <id> --add path=<path>`. With `--section`, text diagnostics follow
+`focus`. Explain ranks reflect the packed items. File focus creates no receipts
+or serving events. `--output` writes only the requested file. No Git root, an invalid
+base or a path outside the repo produces a usage error.
 
 ### Compress mode
 
@@ -196,65 +198,46 @@ agents can reduce unused context in their next request.
 
 ### Agent usage protocol (v1)
 
-1. Choose a session id and set `PM_CONTEXT_SESSION`, or pass `--session` on each
-   serving and reporting command. Refreshing context creates a new receipt;
-   reusing a session aggregates those bundle impressions. Without a session,
-   each bundle's receipt id becomes its isolated session id.
-2. Read a pack or handoff. JSON adds `context_receipt` with `protocol`,
-   `receipt_id`, `session`, `author`, `served_at`, stable `sections` and `facts`.
-   Text annotates headings with `[s-…]` and content lines with `[f-…]`, and ends
-   with a receipt/session footer. Preserve those ids in the agent's context.
-3. Report facts that informed your work, using ids from that receipt. A section
-   citation reports all facts in that section. A post-mutation or file-edit hook
-   may instead submit touched item ids or edited repository-relative paths.
-   Invoke the hook **after successful work**, against the receipt used for it.
-4. Inspect the session report, then request fewer sections or items when the
-   retained evidence repeatedly shows unused context.
+1. Reuse `PM_CONTEXT_SESSION` or `--session` to group fresh receipts. Otherwise
+   each bundle uses its receipt ID as its session ID.
+2. Keep the receipt and fact IDs from the pack or handoff. JSON includes
+   `context_receipt` with `protocol`, `receipt_id`, `session`, `author`,
+   `served_at`, `sections` and `facts`. Text uses `[s-…]`, `[f-…]` and a footer.
+3. Cite the facts you used by ID. Citing a section reports all its facts.
+   Hooks can report item IDs or repository-relative paths after successful work.
+4. Read the report and narrow future requests if the same context goes unused.
 
 ```bash
 export PM_CONTEXT_SESSION=review-42
-# Start a branch task with its actual working set:
-pm context-pack --changed --format agent
-# For receipt-based usage measurement, request a regular item pack:
-pm context-pack --ids pm-1234,pm-5678 --section focus
-# Copy the actual receipt/fact identifiers from the returned bundle:
-pm context-usage --receipt RECEIPT_ID --cite FIRST_FACT_ID --cite SECOND_FACT_ID --json
-pm context-usage --receipt RECEIPT_ID --cite SECTION_ID --json
-# A hook can report later successful mutations or edits:
-pm context-usage --receipt RECEIPT_ID --touch pm-1234 --edited-file src/example.ts
+pm context-pack --id "$id" --format json --output receipt-pack.json
+cat receipt-pack.json
+receipt=$(node -p 'require("./receipt-pack.json").context_receipt.receipt_id')
+fact=$(node -p 'require("./receipt-pack.json").context_receipt.facts[0].id')
+pm context-usage --receipt "$receipt" --cite "$fact" --json
+pm update "$id" --status in_progress
+printf '// Report invalid input.\n' >> src/parser.js
+pm context-usage --receipt "$receipt" --touch "$id" --edited-file src/parser.js
 pm context-usage --session review-42 --json
-pm context-usage --by agent-a --limit 50
 ```
 
-`--cite`, `--touch`, and `--edited-file` accept repeated flags or comma-separated
-values and require `--receipt`. For example, `--cite A,B --cite A` counts A
-and B once each. With the SDK, use
-`client.run("context-usage", { options: { receipt: receiptId, cite: ["A,B", "A"] } })`
-for the same result. An unknown citation, unserved item/file, invalid
-path, expired receipt, or mismatched session rejects the entire submission.
-Repeated submissions are idempotent. Reports for the same fact can retain all
-three evidence categories without counting the fact as used more than once.
-When a session is supplied explicitly or through the environment it must match
-the selected receipt. Different receipts never inherit one another's evidence,
-even if their fact ids are identical. `--by` filters the recording author;
-the host-owned global `--author` sets invocation identity, not the report filter.
+`--cite`, `--touch` and `--edited-file` accept repeated flags or comma-separated
+values and require `--receipt`. The SDK accepts the same values through
+`client.run("context-usage", { options: { receipt: receiptId, cite: ["A,B", "A"] } })`.
+An unknown citation, unserved item or file, invalid path, expired receipt or
+session mismatch rejects the submission. Usage counts each fact once per
+receipt across repeated reports and categories. `--by` filters the recording
+author. The global `--author` sets invocation identity.
 
-A fact is one nonblank rendered text content line (including placeholders), or
-one top-level JSON field value/array entry. Generated timestamps and headings
-are framing. Facts are content-addressed by section, associated item ids, and
-rendered content; unchanged content in the same format keeps its id across
-refreshes. Changed content gets a new id. Repeated identical fragments in one
-section share an id with summed token cost. Section ids hash the rendered name.
-Markdown section filters, body truncation, handoff link limits and packing are
-applied **before** facts are identified. JSON reports all fields in the JSON
-bundle, as with the existing JSON serving format.
+A fact is one nonblank content line, including placeholders, or a top-level
+JSON field value or array entry. Timestamps and headings are framing. Fact IDs
+hash the section, associated items and rendered content. Identical fragments in
+a section share an ID and sum their token cost. Section IDs hash the rendered
+name. Filters, truncation, link limits and packing apply before fact extraction.
+JSON reports every field it serves.
 
-Only visible item identifiers and visible linked file paths are associated with
-facts; excluded bodies, items and sections cannot receive usage credit. File
-paths are normalized to repository-relative POSIX paths. URLs and absolute or
-traversing paths cannot be reported as edited files. A fact spanning several
-items belongs to each item's rollup, so item totals can overlap; session and
-bundle totals count that fact once.
+Facts credit visible items and linked files. Use repository-relative edit paths.
+Paths normalize to POSIX form and reject URLs, absolute paths and traversal.
+Facts spanning multiple items count once per item, session and bundle.
 
 The JSON report adds `bundles`, with `totals`, `sessions`, `items`, and `receipts`:
 
@@ -409,18 +392,18 @@ has been marked removed while that dependency remains unresolved.
 ## Resume an item from your last claim
 
 ```sh
-PM_AUTHOR=agent-a pm context-resume project-task
-pm context-resume project-task --claim-author agent-a --for resume --token-budget 1200 --json
+pm claim "$id"
+pm update "$id" --description "Trim input before parsing"
+pm release "$id"
+pm context-resume "$id"
+PM_AUTHOR=agent-b pm context-resume "$id" --claim-author agent-a --for resume --token-budget 1200 --json
 ```
 
-Run this before claiming the item again. The `resume` intent selects the latest
-retained claim by the exact recorded author on that item. Use `--claim-author`
-when resuming under a different identity. The command verifies the history
-against the live item, then compares the claim snapshot with the verified head.
-It returns current title, status, priority and assignee, plus the net changes
-since the claim. Reverted edits and changes on other items are outside this
-comparison. The command is read-only and works without Git. A missing claim,
-compacted-away claim, or unverifiable history produces a typed refusal.
+Run this before claiming the item again. The `resume` intent compares the latest
+retained claim by the exact author with the verified current item. Use
+`--claim-author` from another identity. It reports title, status, priority,
+assignee and net changes on that item. It is read-only, works without Git and
+refuses missing or compacted claims and unverifiable history.
 
 Changes are `set`, `remove` or `append`. An `append` includes the previous
 array length and only the added entries when the original prefix is identical.
@@ -440,11 +423,11 @@ rendering. This package requires pm 2026.10.27 or newer for SDK output fitting.
 
 ### Public tracker measurement
 
-Run from pm-context at `13a9f0c` with pm 2026.11.18 and this extension installed.
+Measured in pm-context at `13a9f0c` with pm 2026.11.18 and the extension installed.
 The selected author's latest claim for `pm-context-ci-v2` is version 28. The
 tracker at that revision ends at version 34 for this item.
 
-```sh
+```text
 id=pm-context-ci-v2
 fields=id,title,status,assignee,priority,blocked_reason,blocked_by,dependencies,acceptance_criteria,description,body,comments,notes,files,docs,tests
 pm --output-budget unbounded --output-limit unbounded history "$id" --compact
@@ -466,14 +449,15 @@ of each response's UTF-8 byte length divided by four and rounded up.
 ## Resume since your last session
 
 ```sh
-pm context-pack since --from 2026-10-20T18:00:00Z --token-budget 4000
+pm context-pack since --from "$started" --token-budget 4000 > delta.json
+cursor=$(node -p 'require("./delta.json").cursor')
 pm context-pack since --cursor "$cursor" --token-budget 4000
 ```
 
 Returns ranked changes, bounded substantive comments and handoff messages, claims,
 a new opaque cursor and an omission receipt. The whole JSON response fits the
 conservative UTF-8 byte-token ceiling; budget-deferred rows remain resumable.
-See [cursor semantics and recovery](docs/since.md).
+See [cursor semantics and recovery](https://github.com/unbraind/pm-context/blob/main/docs/since.md).
 
 ## Resume only invalidated assumptions
 
@@ -483,12 +467,16 @@ changes propagate through dependent sections while unchanged assumptions reuse
 safely. Deleted or unreadable sources refuse reuse with a bounded receipt.
 
 ```sh
+cat > packet.json <<EOF
+{"sections":[{"id":"parser","content":"The parser is in progress.",
+"sources":[{"kind":"item","id":"$id","fields":["status"]}],"depends_on":[]}]}
+EOF
 pm context-freshness record --packet packet.json > manifest.json
 pm context-freshness resume --packet packet.json --manifest manifest.json --json
 ```
 
 No new snapshot store or event delta stream is created. See the
-[packet example, typed SDK and refusal contracts](docs/freshness.md).
+[packet example, typed SDK and refusal contracts](https://github.com/unbraind/pm-context/blob/main/docs/freshness.md).
 
 ## Smallest contradictory claim witnesses
 
@@ -503,7 +491,7 @@ required/forbidden policy, and explicit supersession of another selected claim.
 `NO_DECLARED_CONFLICT` says only that these rules found no conflict; prose and
 model proposals remain unchecked. The command performs no edits or model calls.
 The SDK exports `checkContextWitnesses`, packet parsing and encoding, and typed
-`WitnessError` refusals. See the [packet example and SDK contract](docs/witnesses.md).
+`WitnessError` refusals. See the [packet example and SDK contract](https://github.com/unbraind/pm-context/blob/main/docs/witnesses.md).
 
 ## Safe suggested commands
 
@@ -555,12 +543,17 @@ losslessly or refuses the entire request with a typed code and remedy. Selecting
 a phase grants no authority, changes no status and executes no linked tests.
 
 ```sh
-pm context-phase --packet docs/examples/task-phase.json --format toon
-pm context-phase --packet docs/examples/task-phase.json --phase review --previous-phase investigation --format json
+cat > phase.json <<EOF
+{"phase":"investigation","items":["$id"],"contracts":{
+  "investigation":["title","description"],"implementation":["title","status"],
+  "review":["title","files"],"handoff":["title","status","description"]}}
+EOF
+pm context-phase --packet phase.json --format toon
+pm context-phase --packet phase.json --phase review --previous-phase investigation --format json
 ```
 
-Replace the example item id with a real tracker id. All four contracts are
-required; each has 1–32 unique field names and applies to every selected item.
+All four contracts are required. Each has 1–32 unique field names and applies
+to every selected item.
 Mandatory means **present**, so explicit null, empty strings and empty arrays
 are retained. Missing fields, unavailable sources, invalid values and inadequate
 budgets refuse with exit 2 and `next_steps`. Nothing is truncated to fit. A
@@ -625,7 +618,7 @@ is a per-item observation rather than a transaction-wide snapshot. Item fields,
 linked metadata and history stay untouched; artifacts are not opened. The source
 reader is shared with `context-freshness` and deliberately avoids SDK cache writes.
 
-See [validation and measured public data](docs/task-phase-validation.md).
+See [validation and measured public data](https://github.com/unbraind/pm-context/blob/main/docs/task-phase-validation.md).
 
 `context-phase` also works in a plain tracker with no Git executable available.
 
@@ -655,7 +648,7 @@ was semantically verified. Source fields are read for sizing; omitted evidence
 is never described as reviewed. Linked artifacts are not opened and tests are
 not run. The command and typed `packCriterionEvidence` SDK work without Git and
 leave the tracker unchanged. [Packet, CLI and SDK examples, refusal remedies,
-and limitations](docs/criterion-evidence.md).
+and limitations](https://github.com/unbraind/pm-context/blob/main/docs/criterion-evidence.md).
 
 ## Plan the next evidence reads
 
@@ -670,7 +663,7 @@ Use `--format json > plan.json` to save a plan, then
 `pm context-next-evidence --packet acquisition.json --check plan.json` to
 revalidate it. Revised criterion/source contracts, coverage or estimates require
 replanning. This command also works without Git and leaves tracker state intact.
-See the [packet example, typed SDK, limits and remedies](docs/next-evidence.md).
+See the [packet example, typed SDK, limits and remedies](https://github.com/unbraind/pm-context/blob/main/docs/next-evidence.md).
 SDK and CLI packets share one strict validation boundary. All arrays must be
 dense and within the documented bounds; sparse arrays refuse with
 `INVALID_PACKET` before planning or serialization. Valid v1 packets and saved
@@ -689,13 +682,19 @@ source revision for every omission. Unsupported predicates keep evidence and
 report `unknown`. This complements evidence packing and deduplication.
 
 ```sh
+cat > routing.json <<EOF
+{"contract_revision":"routing-v1","variables":[{"id":"urgent","values":[true,false]}],
+"rules":[{"when":[{"variable":"urgent","op":"eq","value":true}],"answer":"priority"}],
+"fallback":"normal","fragments":[
+  {"id":"title","item":"$id","field":"title","variables":["urgent"]},
+  {"id":"description","item":"$id","field":"description","variables":[]}]}
+EOF
 pm context-reduce --packet routing.json --format toon
 pm context-reduce --packet routing.json --json > reduced.json
 pm context-reduce --packet routing.json --check reduced.json --json
 ```
 
-Use [the example](docs/examples/answer-reduction.json) with your item IDs. The
-[contract and SDK guide](docs/answer-reduction.md) explains bounds, proof scope,
+The [contract and SDK guide](https://github.com/unbraind/pm-context/blob/main/docs/answer-reduction.md) has a second example and explains bounds, proof scope,
 `full` comparison output, typed remedies, and revision revalidation. The public
 tracker benchmark reduced JSON from **7,600 to 2,526 bytes (66.76%)**, including
 proofs, while preserving all four routing combinations. This guarantee applies

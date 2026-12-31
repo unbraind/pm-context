@@ -1,0 +1,23 @@
+id: pm-context-zk1k
+title: Make the npm README runnable from an empty project
+description: "Walk the published README, fix failures at their source, and verify the edited walkthrough and release gates."
+type: Issue
+status: open
+priority: 2
+tags: []
+created_at: "2026-12-31T10:22:02.665Z"
+updated_at: "2026-12-31T11:02:19.186Z"
+author: codex-sol
+comments[5]{created_at,author,text}:
+  "2026-12-31T10:22:26.242Z",codex-sol,"The tracker has no open item for the README walk. Reproduce the published walk, replace missing prerequisites with one example item, and inspect remaining command errors before changing package code."
+  "2026-12-31T10:22:44.578Z",codex-sol,"The published walkthrough reproduced 22 failures across 10 shell blocks. Use one created item, a local Git baseline, real receipt and cursor outputs, and minimal packet files. Keep the historical benchmark as a labeled transcript."
+  "2026-12-31T10:27:26.006Z",codex-sol,"The final README completes all 10 shell blocks with zero failures using the published pm-context and pm CLI. Each original failure traces to setup, placeholder inputs, the historical tracker, or a section unsupported in the default format. The linked context-pack and usage suites passed 84 tests. No package code or test expectations changed."
+  "2026-12-31T10:44:06.113Z",codex-sol,"The npm release gate passed with 473 suite tests and 9 workflow tests, 100 percent native line/branch/function coverage, and 100/99.96/100/100 c8 statement/branch/function/line coverage. Its production audit reported zero vulnerabilities. The Bun gate is running at full depth."
+  "2026-12-31T11:02:14.956Z",codex-sol,"The full Bun release gate also passed with 473 suite tests and 9 workflow tests, the same native and c8 coverage, and zero production audit findings. Both strict health checks passed with one existing storage provenance advisory. The changelog check passed without content changes."
+files[1]{path,scope}:
+  README.md,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/context-pack.test.ts test/context-usage.test.ts,project,codex-sol,"2026-12-31T10:24:38.787Z",local_mutation,docs/readme-walk
+docs[1]{path,scope}:
+  README.md,project
+body: ""
