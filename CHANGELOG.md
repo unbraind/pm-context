@@ -2,13 +2,17 @@
 
 ## Unreleased
 
+### Fixed
+
+- The cleanup of a test stops a release when a process still writes ([pm-context-test-cleanup](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-test-cleanup.toon))
+
 ### Closed
 
 - Closed: Daily gated issue sync is failing ([pm-context-github-356cb2a080ed-276](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-github-356cb2a080ed-276.toon)) (recorded late, declared release v2026.12.11)
 
 ### Dependencies
 
-- Bump the pm-toolchain group with 3 updates
+- Bump the pm-toolchain group with 3 updates ([#358](https://github.com/unbraind/pm-context/pull/358))
 
 ## 2026.12.30 - 2026-12-30
 
