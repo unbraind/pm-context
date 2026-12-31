@@ -32,13 +32,13 @@ Save the ID from `pm create` and use the same shell for every block.
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 PM_AUTHOR=agent-a pm create --title "Parse input" --type Feature --tag release --description "Accept plain text" --json > item.json
 id=$(node -p 'require("./item.json").id')
-pm context-pack --id "$id" --include-body --output context.md
-pm context-pack --id "$id" --format compact --recent 8
-pm context-pack --status open --tag release --format json
-pm context-pack --type Feature --include-closed --limit 20
-pm context-pack --id "$id" --neighborhood-depth 2 --max-items 10
-pm context-pack --id "$id" --compress --format json
-pm context-pack --id "$id" --include-deps --format agent --section focus --section blockers
+PM_AUTHOR=agent-a pm context-pack --id "$id" --include-body --output context.md
+PM_AUTHOR=agent-a pm context-pack --id "$id" --format compact --recent 8
+PM_AUTHOR=agent-a pm context-pack --status open --tag release --format json
+PM_AUTHOR=agent-a pm context-pack --type Feature --include-closed --limit 20
+PM_AUTHOR=agent-a pm context-pack --id "$id" --neighborhood-depth 2 --max-items 10
+PM_AUTHOR=agent-a pm context-pack --id "$id" --compress --format json
+PM_AUTHOR=agent-a pm context-pack --id "$id" --include-deps --format agent --section focus --section blockers
 ```
 
 The command reads workspace data in-process through the typed pm SDK, so packs
@@ -210,10 +210,10 @@ PM_AUTHOR=agent-a pm context-pack --id "$id" --session review-42 --format json -
 cat receipt-pack.json
 receipt=$(node -p 'require("./receipt-pack.json").context_receipt.receipt_id')
 fact=$(node -p 'require("./receipt-pack.json").context_receipt.facts[0].id')
-pm context-usage --receipt "$receipt" --session review-42 --cite "$fact" --json
+PM_AUTHOR=agent-a pm context-usage --receipt "$receipt" --session review-42 --cite "$fact" --json
 PM_AUTHOR=agent-a pm update "$id" --status in_progress
 printf '// Report invalid input.\n' >> src/parser.js
-pm context-usage --receipt "$receipt" --session review-42 --touch "$id" --edited-file src/parser.js
+PM_AUTHOR=agent-a pm context-usage --receipt "$receipt" --session review-42 --touch "$id" --edited-file src/parser.js
 pm context-usage --session review-42 --json
 ```
 
@@ -396,17 +396,17 @@ PM_AUTHOR=agent-a pm update "$id" --description "Trim input before parsing"
 PM_AUTHOR=agent-a pm release "$id"
 ```
 
-For an existing item, resume before claiming it again.
+Resume the demo item's retained claim with either command.
 
 ```sh
 PM_AUTHOR=agent-a pm context-resume "$id"
 PM_AUTHOR=agent-b pm context-resume "$id" --claim-author agent-a --for resume --token-budget 1200 --json
 ```
 
-`resume` compares the latest retained claim by the exact author with the verified item.
-Use `--claim-author` from another identity. It reports title, status, priority, assignee
-and net changes. It is read-only, works without Git and refuses missing or compacted claims
-and unverifiable history.
+For your own item, run `pm context-resume <id>` as your usual author before claiming
+it again. Use `--claim-author` from another identity. The command compares that author's
+latest retained claim with the verified item and reports title, status, priority, assignee
+and net changes. It works without Git and refuses missing or compacted claims and unverifiable history.
 
 Changes are `set`, `remove` or `append`. An `append` includes the previous
 array length and only the added entries when the original prefix is identical.

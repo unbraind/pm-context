@@ -6,9 +6,9 @@ status: open
 priority: 2
 tags: []
 created_at: "2026-12-31T10:22:02.665Z"
-updated_at: "2026-12-31T11:46:06.364Z"
+updated_at: "2026-12-31T11:56:07.786Z"
 author: codex-sol
-comments[8]{created_at,author,text}:
+comments[10]{created_at,author,text}:
   "2026-12-31T10:22:26.242Z",codex-sol,"The tracker has no open item for the README walk. Reproduce the published walk, replace missing prerequisites with one example item, and inspect remaining command errors before changing package code."
   "2026-12-31T10:22:44.578Z",codex-sol,"The published walkthrough reproduced 22 failures across 10 shell blocks. Use one created item, a local Git baseline, real receipt and cursor outputs, and minimal packet files. Keep the historical benchmark as a labeled transcript."
   "2026-12-31T10:27:26.006Z",codex-sol,"The final README completes all 10 shell blocks with zero failures using the published pm-context and pm CLI. Each original failure traces to setup, placeholder inputs, the historical tracker, or a section unsupported in the default format. The linked context-pack and usage suites passed 84 tests. No package code or test expectations changed."
@@ -17,6 +17,8 @@ comments[8]{created_at,author,text}:
   "2026-12-31T11:10:36.731Z",codex-sol,"Independent review flagged undocumented Node and Git prerequisites, inherited demo shell identity, Git signing, and an ambiguous boundary between claim setup and resume. Verify the adjusted walkthrough under the standard walk and with Git signing enabled, then rerun the gates for the docs revision."
   "2026-12-31T11:13:58.043Z",codex-sol,"The revised README completed all 11 blocks with zero failures in the standard walk and with Git signing required, a failing signer, no inherited author, and an unrelated session. In a disposable repository the former commit command failed to write HEAD, and the per-command signing override created it. The package source and test expectations stayed unchanged."
   "2026-12-31T11:46:00.971Z",codex-sol,"Both release gates passed on the revised README at the configured quick CI depth with unchanged thresholds. Each passed 473 suite tests and 9 workflow tests. The before-and-after documentation checks verified the prerequisite declaration, preserved shell author, signing override, and separate read-only resume block."
+  "2026-12-31T11:52:36.819Z",codex-sol,"Verify that all demo receipts use the demo author with another author configured and that the instructions for a reader claiming their own item use their normal author. The release suites already passed at full and quick depth and these edits only change the README, so verify this revision with the exact installed walk, a Bun-hosted variant and exact-head GitHub CI."
+  "2026-12-31T11:56:02.370Z",codex-sol,"The final README passed all 11 blocks in the original walk and in a Bun-hosted walk with a preconfigured reader author, a separate session, and required Git signing. The preceding README failed the demo receipt ownership assertion under that setup. The final README passed it, preserved the reader identity, and resumed a real claim under that identity. The personal resume instructions reference the unprefixed command."
 files[1]{path,scope}:
   README.md,project
 tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
