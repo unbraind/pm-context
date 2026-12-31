@@ -17,12 +17,11 @@ packs for selected items and their dependency neighborhood.
 
 ## Install
 
-Start in an empty folder with [pm installed](https://github.com/unbraind/pm-cli#install).
+Start in an empty folder with Node.js 22.18+, Git 2.28+ and [pm](https://github.com/unbraind/pm-cli#install).
 
 ```bash
-export PM_AUTHOR=agent-a
-pm init demo --defaults --agent-guidance skip
-pm package install npm:pm-context --project
+PM_AUTHOR=agent-a pm init demo --defaults --agent-guidance skip
+PM_AUTHOR=agent-a pm package install npm:pm-context --project
 ```
 
 ## Usage
@@ -31,7 +30,7 @@ Save the ID from `pm create` and use the same shell for every block.
 
 ```bash
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-pm create --title "Parse input" --type Feature --tag release --description "Accept plain text" --json > item.json
+PM_AUTHOR=agent-a pm create --title "Parse input" --type Feature --tag release --description "Accept plain text" --json > item.json
 id=$(node -p 'require("./item.json").id')
 pm context-pack --id "$id" --include-body --output context.md
 pm context-pack --id "$id" --format compact --recent 8
@@ -75,18 +74,17 @@ git init -b main
 mkdir -p src
 printf 'export const parse = (input) => input;\n' > src/parser.js
 git add src/parser.js
-git -c user.name=Demo -c user.email=demo@example.com commit -m "Add parser"
-pm files "$id" --add path=src/parser.js
+git -c user.name=Demo -c user.email=demo@example.com commit --no-gpg-sign -m "Add parser"
+PM_AUTHOR=agent-a pm files "$id" --add path=src/parser.js
 printf '// Trim input before parsing.\n' >> src/parser.js
 pm context-pack --changed --format agent
 pm context-pack --changed main --format json
 pm context-pack --files src/parser.js
 ```
 
-`--changed [<base>]` includes changes since `merge-base(base, HEAD)`, staged and
-unstaged edits, and unignored untracked files. It checks both paths of a rename
-and skips the resolved tracker root. The default base is local `origin/HEAD` or
-`main`. If neither resolves, fetch the default branch or name a known base.
+`--changed [<base>]` includes changes since `merge-base(base, HEAD)`, staged and unstaged edits,
+and unignored untracked files. It checks both rename paths and skips the resolved tracker root.
+The base defaults to local `origin/HEAD` or `main`. If neither resolves, fetch or name a known base.
 
 Repeat `--files <path>` to add paths, including ones you plan to create. Use
 repository-relative paths or absolute paths inside the repository. Backslashes
@@ -208,15 +206,14 @@ agents can reduce unused context in their next request.
 4. Read the report and narrow future requests if the same context goes unused.
 
 ```bash
-export PM_CONTEXT_SESSION=review-42
-pm context-pack --id "$id" --format json --output receipt-pack.json
+PM_AUTHOR=agent-a pm context-pack --id "$id" --session review-42 --format json --output receipt-pack.json
 cat receipt-pack.json
 receipt=$(node -p 'require("./receipt-pack.json").context_receipt.receipt_id')
 fact=$(node -p 'require("./receipt-pack.json").context_receipt.facts[0].id')
-pm context-usage --receipt "$receipt" --cite "$fact" --json
-pm update "$id" --status in_progress
+pm context-usage --receipt "$receipt" --session review-42 --cite "$fact" --json
+PM_AUTHOR=agent-a pm update "$id" --status in_progress
 printf '// Report invalid input.\n' >> src/parser.js
-pm context-usage --receipt "$receipt" --touch "$id" --edited-file src/parser.js
+pm context-usage --receipt "$receipt" --session review-42 --touch "$id" --edited-file src/parser.js
 pm context-usage --session review-42 --json
 ```
 
@@ -391,19 +388,25 @@ has been marked removed while that dependency remains unresolved.
 
 ## Resume an item from your last claim
 
+For the demo, create a claim and make an edit before releasing it.
+
 ```sh
-pm claim "$id"
-pm update "$id" --description "Trim input before parsing"
-pm release "$id"
-pm context-resume "$id"
+PM_AUTHOR=agent-a pm claim "$id"
+PM_AUTHOR=agent-a pm update "$id" --description "Trim input before parsing"
+PM_AUTHOR=agent-a pm release "$id"
+```
+
+For an existing item, resume before claiming it again.
+
+```sh
+PM_AUTHOR=agent-a pm context-resume "$id"
 PM_AUTHOR=agent-b pm context-resume "$id" --claim-author agent-a --for resume --token-budget 1200 --json
 ```
 
-Run this before claiming the item again. The `resume` intent compares the latest
-retained claim by the exact author with the verified current item. Use
-`--claim-author` from another identity. It reports title, status, priority,
-assignee and net changes on that item. It is read-only, works without Git and
-refuses missing or compacted claims and unverifiable history.
+`resume` compares the latest retained claim by the exact author with the verified item.
+Use `--claim-author` from another identity. It reports title, status, priority, assignee
+and net changes. It is read-only, works without Git and refuses missing or compacted claims
+and unverifiable history.
 
 Changes are `set`, `remove` or `append`. An `append` includes the previous
 array length and only the added entries when the original prefix is identical.
@@ -449,9 +452,9 @@ of each response's UTF-8 byte length divided by four and rounded up.
 ## Resume since your last session
 
 ```sh
-pm context-pack since --from "$started" --token-budget 4000 > delta.json
+PM_AUTHOR=agent-a pm context-pack since --from "$started" --token-budget 4000 > delta.json
 cursor=$(node -p 'require("./delta.json").cursor')
-pm context-pack since --cursor "$cursor" --token-budget 4000
+PM_AUTHOR=agent-a pm context-pack since --cursor "$cursor" --token-budget 4000
 ```
 
 Returns ranked changes, bounded substantive comments and handoff messages, claims,
