@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The cleanup of a test stops a release when a process still writes ([pm-context-test-cleanup](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-test-cleanup.toon))
+
+### Dependencies
+
+- Bump minimatch from 11.0.12 to 11.0.31 ([#361](https://github.com/unbraind/pm-context/pull/361))
+
 ## 2026.12.31 - 2026-12-31
 
 ### Closed
