@@ -8,7 +8,9 @@ packs for selected items and their dependency neighborhood.
 
 ## Install
 
-Start in an empty folder with Node.js 22.18+, Git 2.28+ and [pm](https://github.com/unbraind/pm-cli#install).
+You need Node.js 22.18+, Git 2.28+ and [pm](https://github.com/unbraind/pm-cli#install). Open a new terminal in an
+empty folder and use it for every block. If your profile sets `PM_AUTHOR`, run `unset PM_AUTHOR` in that terminal only,
+because the demo works as `agent-a`.
 
 ```bash
 pm init demo --author agent-a --defaults --agent-guidance skip
@@ -17,8 +19,7 @@ pm package install npm:pm-context --project
 
 ## Usage
 
-Open a new terminal for the demo and use it for every block, because later blocks need the ID from `pm create`.
-The demo works as `agent-a`. If your profile sets `PM_AUTHOR`, run `unset PM_AUTHOR` in that terminal only.
+Later blocks need the ID from `pm create`.
 
 ```bash
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)

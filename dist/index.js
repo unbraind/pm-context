@@ -1200,10 +1200,10 @@ async function resolveSdkRankOptions(ctx) {
 }
 /**
  * Resolve the author as the pm commands do: the option, then the environment, then the default of the project. Without the
- * last step a claim made by `pm claim` belongs to an author that `context-resume` does not look for.
+ * last step a claim made by `pm claim` belongs to an author that `context-resume` does not look for. Empty means no author.
  */
 function invocationAuthor(ctx, settings) {
-    return stringOption(ctx.options, "author") ?? ctx.global.author ?? readAuthorEnvironment() ?? (settings.author_default || undefined);
+    return stringOption(ctx.options, "author") ?? ctx.global.author ?? readAuthorEnvironment() ?? settings.author_default;
 }
 /**
  * Record a context-serving event to pm's own context-usage ledger.
@@ -1249,7 +1249,7 @@ async function measureContextOutput(ctx, pack, output, format, command, compress
             files: pack.links.filter((link) => link.kind === "file"),
         }, {
             session: stringOption(ctx.options, "session") ?? process.env.PM_CONTEXT_SESSION,
-            author: invocationAuthor(ctx, await readSettings(ctx.pm_root)) ?? "anonymous",
+            author: invocationAuthor(ctx, await readSettings(ctx.pm_root)) || "anonymous",
             command,
         }, outputPath);
         const visible = new Set(measured.receipt.facts.flatMap((fact) => fact.item_ids));
@@ -1316,7 +1316,7 @@ function setupCommands(api) {
         async run(ctx) {
             return renderedCommandResult((await buildClaimResume({
                 id: ctx.args[0],
-                author: ctx.options.claimAuthor ?? invocationAuthor(ctx, await readSettings(ctx.pm_root)) ?? "",
+                author: ctx.options.claimAuthor ?? invocationAuthor(ctx, await readSettings(ctx.pm_root)),
                 intent: ctx.options.for,
                 tokenBudget: ctx.options.tokenBudget,
                 format: ctx.global.json ? "json" : "toon",
@@ -1621,7 +1621,7 @@ function setupCommands(api) {
             const pack = await buildSincePack(ctx.pm_root, await readPmItems(ctx.pm_root), new Set(registry.terminal_statuses), {
                 cursor: stringOption(ctx.options, "cursor"),
                 from: stringOption(ctx.options, "from"),
-                author: invocationAuthor(ctx, settings) ?? "",
+                author: invocationAuthor(ctx, settings),
                 tokenBudget: Number(stringOption(ctx.options, "token-budget", "tokenBudget") ?? "4000"),
             });
             return renderedCommandResult(encodeSincePack(pack));
