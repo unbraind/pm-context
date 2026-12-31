@@ -155,7 +155,7 @@ test("refuses verified legacy streams whose selected claim belongs to an earlier
   }
 });
 
-test("real SDK command dispatch honors explicit, global and environment claim authors", async (t) => {
+test("real SDK command dispatch honors explicit, global, environment and project claim authors", async (t) => {
   const f = await fixture(t);
   await claim(f.id, { author }, f.client);
   const runner = await createExtensionTestHarness(extension, { name: "pm-context", capabilities: ["commands", "renderers", "schema"] });
@@ -180,7 +180,12 @@ test("real SDK command dispatch honors explicit, global and environment claim au
   const implicit = await runner.runCommand({ ...command, global: { json: true } });
   assert.equal(implicit.handled, true);
   assert.equal(JSON.parse((implicit.result as { output: string }).output).claim.author, author);
+  // `pm claim` takes the default author of the project, so the same claim must be found without any other author.
   writeAuthorEnvironment(undefined);
+  const byProject = await runner.runCommand({ ...command, global: { json: true } });
+  assert.equal(JSON.parse((byProject.result as { output: string }).output).claim.author, author);
+  const settings = join(f.client.pmRoot, "settings.json");
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(readFileSync(settings, "utf8")) as object, author_default: "" }));
   await assert.rejects(runner.runCommand(command), code("INVALID_RESUME_REQUEST"));
 });
 

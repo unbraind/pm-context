@@ -1184,7 +1184,7 @@ async function resolveSdkRankOptions(ctx) {
     // (core/extensions/extension-types.d.ts), so the host always supplies them.
     const settings = await readSettings(ctx.pm_root);
     const statusRegistry = resolveRuntimeStatusRegistry(settings.schema);
-    const author = stringOption(ctx.options, "author") ?? ctx.global.author;
+    const author = invocationAuthor(ctx, settings);
     let usageAffinity;
     if (author) {
         try {
@@ -1199,6 +1199,13 @@ async function resolveSdkRankOptions(ctx) {
     return { statusRegistry, now, author, usageAffinity };
 }
 /**
+ * Resolve the author as the pm commands do: the option, then the environment, then the default of the project. Without the
+ * last step a claim made by `pm claim` belongs to an author that `context-resume` does not look for.
+ */
+function invocationAuthor(ctx, settings) {
+    return stringOption(ctx.options, "author") ?? ctx.global.author ?? readAuthorEnvironment() ?? (settings.author_default || undefined);
+}
+/**
  * Record a context-serving event to pm's own context-usage ledger.
  *
  * This closes the feedback loop: every emitted focus and neighborhood item
@@ -1209,7 +1216,7 @@ async function resolveSdkRankOptions(ctx) {
  * ledger is per-author.
  */
 async function recordPackServing(ctx, focus, neighbors) {
-    const author = stringOption(ctx.options, "author") ?? ctx.global.author;
+    const author = invocationAuthor(ctx, await readSettings(ctx.pm_root));
     if (!author)
         return;
     const rows = [
@@ -1242,7 +1249,7 @@ async function measureContextOutput(ctx, pack, output, format, command, compress
             files: pack.links.filter((link) => link.kind === "file"),
         }, {
             session: stringOption(ctx.options, "session") ?? process.env.PM_CONTEXT_SESSION,
-            author: stringOption(ctx.options, "author") ?? ctx.global.author ?? process.env.PM_AUTHOR ?? "anonymous",
+            author: invocationAuthor(ctx, await readSettings(ctx.pm_root)) ?? "anonymous",
             command,
         }, outputPath);
         const visible = new Set(measured.receipt.facts.flatMap((fact) => fact.item_ids));
@@ -1309,7 +1316,7 @@ function setupCommands(api) {
         async run(ctx) {
             return renderedCommandResult((await buildClaimResume({
                 id: ctx.args[0],
-                author: ctx.options.claimAuthor ?? ctx.global.author ?? readAuthorEnvironment() ?? "",
+                author: ctx.options.claimAuthor ?? invocationAuthor(ctx, await readSettings(ctx.pm_root)) ?? "",
                 intent: ctx.options.for,
                 tokenBudget: ctx.options.tokenBudget,
                 format: ctx.global.json ? "json" : "toon",
@@ -1614,7 +1621,7 @@ function setupCommands(api) {
             const pack = await buildSincePack(ctx.pm_root, await readPmItems(ctx.pm_root), new Set(registry.terminal_statuses), {
                 cursor: stringOption(ctx.options, "cursor"),
                 from: stringOption(ctx.options, "from"),
-                author: ctx.global.author ?? process.env.PM_AUTHOR ?? settings.author_default,
+                author: invocationAuthor(ctx, settings) ?? "",
                 tokenBudget: Number(stringOption(ctx.options, "token-budget", "tokenBudget") ?? "4000"),
             });
             return renderedCommandResult(encodeSincePack(pack));
