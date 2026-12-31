@@ -1,0 +1,34 @@
+id: pm-context-zk1k
+title: Make the npm README runnable from an empty project
+description: "Walk the published README, fix failures at their source, and verify the edited walkthrough and release gates."
+type: Issue
+status: closed
+priority: 2
+tags: []
+created_at: "2026-12-31T10:22:02.665Z"
+updated_at: "2026-12-31T12:06:31.477Z"
+closed_at: "2026-12-31T12:06:31.459Z"
+completed_at: "2026-12-31T12:06:31.459Z"
+author: codex-sol
+resolution: "One example item through the whole text, the author set once for the demo project, patterns out of the shell blocks, and the purpose of the package first."
+expected_result: A new user can copy the commands one after the other.
+actual_result: "ops/readme-walk.sh of the companion: 0 failures, last block 11."
+comments[10]{created_at,author,text}:
+  "2026-12-31T10:22:26.242Z",codex-sol,"The tracker has no open item for the README walk. Reproduce the published walk, replace missing prerequisites with one example item, and inspect remaining command errors before changing package code."
+  "2026-12-31T10:22:44.578Z",codex-sol,"The published walkthrough reproduced 22 failures across 10 shell blocks. Use one created item, a local Git baseline, real receipt and cursor outputs, and minimal packet files. Keep the historical benchmark as a labeled transcript."
+  "2026-12-31T10:27:26.006Z",codex-sol,"The final README completes all 10 shell blocks with zero failures using the published pm-context and pm CLI. Each original failure traces to setup, placeholder inputs, the historical tracker, or a section unsupported in the default format. The linked context-pack and usage suites passed 84 tests. No package code or test expectations changed."
+  "2026-12-31T10:44:06.113Z",codex-sol,"The npm release gate passed with 473 suite tests and 9 workflow tests, 100 percent native line/branch/function coverage, and 100/99.96/100/100 c8 statement/branch/function/line coverage. Its production audit reported zero vulnerabilities. The Bun gate is running at full depth."
+  "2026-12-31T11:02:14.956Z",codex-sol,"The full Bun release gate also passed with 473 suite tests and 9 workflow tests, the same native and c8 coverage, and zero production audit findings. Both strict health checks passed with one existing storage provenance advisory. The changelog check passed without content changes."
+  "2026-12-31T11:10:36.731Z",codex-sol,"Independent review flagged undocumented Node and Git prerequisites, inherited demo shell identity, Git signing, and an ambiguous boundary between claim setup and resume. Verify the adjusted walkthrough under the standard walk and with Git signing enabled, then rerun the gates for the docs revision."
+  "2026-12-31T11:13:58.043Z",codex-sol,"The revised README completed all 11 blocks with zero failures in the standard walk and with Git signing required, a failing signer, no inherited author, and an unrelated session. In a disposable repository the former commit command failed to write HEAD, and the per-command signing override created it. The package source and test expectations stayed unchanged."
+  "2026-12-31T11:46:00.971Z",codex-sol,"Both release gates passed on the revised README at the configured quick CI depth with unchanged thresholds. Each passed 473 suite tests and 9 workflow tests. The before-and-after documentation checks verified the prerequisite declaration, preserved shell author, signing override, and separate read-only resume block."
+  "2026-12-31T11:52:36.819Z",codex-sol,"Verify that all demo receipts use the demo author with another author configured and that the instructions for a reader claiming their own item use their normal author. The release suites already passed at full and quick depth and these edits only change the README, so verify this revision with the exact installed walk, a Bun-hosted variant and exact-head GitHub CI."
+  "2026-12-31T11:56:02.370Z",codex-sol,"The final README passed all 11 blocks in the original walk and in a Bun-hosted walk with a preconfigured reader author, a separate session, and required Git signing. The preceding README failed the demo receipt ownership assertion under that setup. The final README passed it, preserved the reader identity, and resumed a real claim under that identity. The personal resume instructions reference the unprefixed command."
+files[1]{path,scope}:
+  README.md,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/context-pack.test.ts test/context-usage.test.ts,project,codex-sol,"2026-12-31T10:24:38.787Z",local_mutation,docs/readme-walk
+docs[1]{path,scope}:
+  README.md,project
+close_reason: Every shell block of the README runs in an empty project; the walk went from 22 failures to none.
+body: ""

@@ -278,7 +278,7 @@ test("serving writes measured output files, leaves explain observational, disclo
   assert.equal(readFileSync(receiptDirectory, "utf8"), "blocked receipt directory");
 });
 
-test("session environment is honored; no identity yields an isolated receipt session", async (t) => {
+test("session environment is honored; the project author comes before an anonymous, isolated receipt session", async (t) => {
   const f = await fixture(t);
   const priorSession = process.env.PM_CONTEXT_SESSION;
   const priorAuthor = process.env.PM_AUTHOR;
@@ -291,6 +291,10 @@ test("session environment is honored; no identity yields an isolated receipt ses
     assert.equal(bundlesFrom(await f.run("context-usage", { format: "json" })).sessions[0].session, "environment-session");
     delete process.env.PM_CONTEXT_SESSION;
     delete process.env.PM_AUTHOR;
+    const byProject = receiptFrom(await f.run("context-handoff", { id: f.first, format: "json" }, {}), f.pmRoot);
+    assert.equal(byProject.author, "agent-a", "the default author of the project applies without option and environment");
+    const settings = join(f.pmRoot, "settings.json");
+    writeFileSync(settings, JSON.stringify({ ...JSON.parse(readFileSync(settings, "utf8")) as object, author_default: "" }));
     const anonymous = receiptFrom(await f.run("context-handoff", { id: f.first, format: "json" }, {}), f.pmRoot);
     assert.equal(anonymous.session, anonymous.receipt_id);
     assert.equal(anonymous.author, "anonymous");

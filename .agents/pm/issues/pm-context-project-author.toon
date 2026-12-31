@@ -1,0 +1,22 @@
+id: pm-context-project-author
+title: context-resume does not find a claim of the project's own author
+description: "pm claim takes the default author of the project when neither --author nor PM_AUTHOR is given. context-resume, usage affinity, serving rows and receipts looked at the option and the environment only. So context-resume refused with INVALID_RESUME_REQUEST right after a claim, and receipts were recorded as anonymous. Found by the README walk."
+type: Issue
+status: closed
+priority: 1
+tags[2]: author,first-use
+created_at: "2026-12-31T12:09:37.524Z"
+updated_at: "2026-12-31T12:39:54.452Z"
+closed_at: "2026-12-31T12:09:46.819Z"
+completed_at: "2026-12-31T12:09:46.819Z"
+author: claude-orchestrator
+acceptance_criteria: Every command of pm-context resolves the author as pm does; context-resume finds the claim in a project with a default author and refuses only without any author.
+resolution: New invocationAuthor in index.ts; the test of context-resume covers the default of the project.
+expected_result: context-resume works after pm claim without setting PM_AUTHOR.
+actual_result: "The test passes, and the README runs through with the packed package and without an author in the shell."
+files[3]{path,scope}:
+  index.ts,project
+  test/claim-resume.test.ts,project
+  test/context-receipts.test.ts,project
+close_reason: "One function resolves the author in all five places: option, environment, default of the project."
+body: ""
