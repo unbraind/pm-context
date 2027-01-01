@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.1.1 - 2027-01-01
 
 ### Fixed
 
@@ -10,6 +10,7 @@
 
 ### Dependencies
 
+- Bump jscpd ([#364](https://github.com/unbraind/pm-context/pull/364))
 - Bump minimatch from 11.0.12 to 11.0.31 ([#361](https://github.com/unbraind/pm-context/pull/361))
 
 ## 2026.12.31 - 2026-12-31
