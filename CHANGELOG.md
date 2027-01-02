@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Use a patched glob in the coverage tool ([pm-context-glob-15](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-glob-15.toon))
+
 ## 2027.1.1 - 2027-01-01
 
 ### Fixed
