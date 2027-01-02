@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Require pm 2026.11.23, because with older versions a command started through the SDK can wait forever ([pm-context-minimum-pm](https://github.com/unbraind/pm-context/blob/main/.agents/pm/issues/pm-context-minimum-pm.toon))
+
 ### Security
 
 - Use a patched glob in the coverage tool ([pm-context-glob-15](https://github.com/unbraind/pm-context/blob/main/.agents/pm/chores/pm-context-glob-15.toon))
