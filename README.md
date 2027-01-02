@@ -415,7 +415,8 @@ purpose. This handles stored field names shared by derived CLI output. If
 history has been rewritten, regenerate the brief before using those versions.
 The typed SDK entry point
 `buildClaimResume(request, pmRoot)` returns both the packet and its measured
-rendering. This package requires pm 2026.10.27 or newer for SDK output fitting.
+rendering. This package requires pm 2026.11.23 or newer. With an
+older one, a command that another program starts through the SDK can wait forever.
 
 ### Public tracker measurement
 
